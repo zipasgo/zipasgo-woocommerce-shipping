@@ -24,6 +24,8 @@ class ZIPASGO_WC_Shipments
     public const META_BOOKED_LOOKUP = '_zipasgo_wc_booked_lookup';
     /** Set when the order was cancelled or refunded while its shipment was still booked with the carrier. */
     public const META_CANCEL_NEEDED = '_zipasgo_wc_cancel_needed';
+    /** Shipments the admin marked as cancelled with the carrier: number, package and carrier numbers, time. */
+    public const META_CANCELLED = '_zipasgo_wc_cancelled_shipments';
 
     /** Recurring Action Scheduler hook that refreshes tracking. */
     public const TRACKING_HOOK = 'zipasgo_wc_tracking_cron';
@@ -368,7 +370,8 @@ class ZIPASGO_WC_Shipments
     }
 
     /**
-     * Records that the admin cancelled the shipment with the carrier: tracking stops.
+     * Records that the admin cancelled the shipment with the carrier. The shipment moves to the order's
+     * cancelled shipments, tracking stops and its labels are deleted, so the order can be shipped again.
      *
      * @param WC_Order $order
      * @return array{ok: bool, message: string}
@@ -381,12 +384,10 @@ class ZIPASGO_WC_Shipments
             return self::result(false, sprintf(__('Order #%s has no shipment.', 'zipasgo-woocommerce-shipping'), $order->get_order_number()));
         }
 
-        $order->delete_meta_data(self::META_CANCEL_NEEDED);
-        $order->update_meta_data(self::META_TRACKING_STATUS, 'cancelled');
-        $order->update_meta_data(self::META_TRACKING_FINAL, 'cancelled');
+        self::archive_cancelled_shipment($order);
         $order->add_order_note(sprintf(
             /* translators: 1: carrier name, 2: shipment number */
-            __('%1$s shipment %2$s marked as cancelled. Tracking stopped.', 'zipasgo-woocommerce-shipping'),
+            __('%1$s shipment %2$s marked as cancelled. Tracking stopped and its label was deleted. Use "Create shipment" in the %1$s box, or set the order to Processing, to ship it again.', 'zipasgo-woocommerce-shipping'),
             ZIPASGO_WC_Variant_Config::carrier_name(),
             $shipment
         ));
@@ -394,6 +395,89 @@ class ZIPASGO_WC_Shipments
 
         /* translators: 1: order number, 2: shipment number */
         return self::result(true, sprintf(__('Order #%1$s: shipment %2$s marked as cancelled.', 'zipasgo-woocommerce-shipping'), $order->get_order_number(), $shipment));
+    }
+
+    /**
+     * Moves the current shipment to the cancelled list and clears it from the order, without saving the order.
+     *
+     * @param WC_Order $order
+     */
+    private static function archive_cancelled_shipment($order): void
+    {
+        $shipment = (string) $order->get_meta(self::META_SHIPMENT, true);
+        if ($shipment === '') {
+            return;
+        }
+
+        $cancelled = self::cancelled_shipments($order);
+        $cancelled[] = array(
+            'number'          => $shipment,
+            'packages'        => self::package_numbers($order),
+            'carrier_numbers' => self::carrier_numbers($order),
+            'time'            => time(),
+        );
+        $order->update_meta_data(self::META_CANCELLED, $cancelled);
+
+        foreach (self::label_file_map($order) as $files) {
+            foreach ((array) $files as $file) {
+                $path = self::labels_dir() . '/' . $file;
+                if (is_file($path)) {
+                    wp_delete_file($path);
+                }
+            }
+        }
+
+        foreach (array(
+            self::META_SHIPMENT,
+            self::META_PACKAGE_NUMBERS,
+            self::META_PACKAGES,
+            self::META_LABEL_FILES,
+            self::META_ERROR,
+            self::META_EVENTS,
+            self::META_TRACKING_STATUS,
+            self::META_TRACKING_CHECKED,
+            self::META_TRACKING_FINAL,
+            self::META_BOOKED,
+            self::META_BOOKED_LOOKUP,
+            self::META_CANCEL_NEEDED,
+        ) as $key) {
+            $order->delete_meta_data($key);
+        }
+        self::update_search_meta($order);
+
+        wp_clear_scheduled_hook(self::TRACKING_SINGLE_HOOK, array((int) $order->get_id()));
+    }
+
+    /**
+     * Shipments of the order that were marked as cancelled, oldest first.
+     *
+     * @param WC_Order $order
+     * @return array<int, array{number: string, packages: array<int, string>, carrier_numbers: array<int, string>, time: int}>
+     */
+    public static function cancelled_shipments($order): array
+    {
+        $cancelled = $order->get_meta(self::META_CANCELLED, true);
+
+        return is_array($cancelled) ? array_values(array_filter($cancelled, static function ($entry) {
+            return is_array($entry) && ! empty($entry['number']);
+        })) : array();
+    }
+
+    /**
+     * Version 1.0.0 kept a shipment marked as cancelled on the order: move it to the cancelled list.
+     *
+     * @param WC_Order $order
+     */
+    public static function migrate_cancelled($order): bool
+    {
+        if ((string) $order->get_meta(self::META_SHIPMENT, true) === '' || (string) $order->get_meta(self::META_TRACKING_FINAL, true) !== 'cancelled') {
+            return false;
+        }
+
+        self::archive_cancelled_shipment($order);
+        $order->save();
+
+        return true;
     }
 
     /**
@@ -464,6 +548,7 @@ class ZIPASGO_WC_Shipments
             return self::result(false, __('Order not found.', 'zipasgo-woocommerce-shipping'));
         }
 
+        self::migrate_cancelled($order);
         $existing = (string) $order->get_meta(self::META_SHIPMENT, true);
         if ($existing !== '') {
             /* translators: %s: shipment number */
@@ -510,7 +595,7 @@ class ZIPASGO_WC_Shipments
 
             $shipment_number = isset($shipment['number']) ? (string) $shipment['number'] : '';
             if ($shipment_number === '') {
-                throw new RuntimeException('Shipment number missing in carrier response.');
+                throw new RuntimeException(__('the carrier did not return a shipment number', 'zipasgo-woocommerce-shipping'));
             }
         } catch (Throwable $e) {
             $message = rtrim(trim(wp_strip_all_tags($e->getMessage())), '.');
@@ -779,6 +864,7 @@ class ZIPASGO_WC_Shipments
      */
     public static function sync_tracking($order): array
     {
+        self::migrate_cancelled($order);
         $shipment_number = (string) $order->get_meta(self::META_SHIPMENT, true);
         $provider = self::provider();
         if ($shipment_number === '' || ! $provider) {
@@ -1237,12 +1323,31 @@ class ZIPASGO_WC_Shipments
     }
 
     /**
-     * "in_transit" -> "In transit"; a shipment not yet handed over ("init", or no status yet) is "Waiting for pickup".
+     * Translated name of a tracking status ("in_transit" -> "In transit"); unknown statuses are turned into words.
+     * A shipment not yet handed over ("init", or no status yet) is "Waiting for pickup".
      */
     public static function readable_status(string $status): string
     {
-        if (in_array(strtolower(trim($status)), array('', 'init'), true)) {
-            return __('Waiting for pickup', 'zipasgo-woocommerce-shipping');
+        $key = str_replace(array(' ', '-'), '_', strtolower(trim($status)));
+        $known = array(
+            ''                   => __('Waiting for pickup', 'zipasgo-woocommerce-shipping'),
+            'init'               => __('Waiting for pickup', 'zipasgo-woocommerce-shipping'),
+            'registered'         => __('Registered', 'zipasgo-woocommerce-shipping'),
+            'accepted'           => __('Accepted', 'zipasgo-woocommerce-shipping'),
+            'picked_up'          => __('Picked up', 'zipasgo-woocommerce-shipping'),
+            'in_transit'         => __('In transit', 'zipasgo-woocommerce-shipping'),
+            'at_terminal'        => __('At terminal', 'zipasgo-woocommerce-shipping'),
+            'out_for_delivery'   => __('Out for delivery', 'zipasgo-woocommerce-shipping'),
+            'delivered'          => __('Delivered', 'zipasgo-woocommerce-shipping'),
+            'returned'           => __('Returned', 'zipasgo-woocommerce-shipping'),
+            'returned_to_sender' => __('Returned to sender', 'zipasgo-woocommerce-shipping'),
+            'cancelled'          => __('Cancelled', 'zipasgo-woocommerce-shipping'),
+            'canceled'           => __('Cancelled', 'zipasgo-woocommerce-shipping'),
+            'lost'               => __('Lost', 'zipasgo-woocommerce-shipping'),
+            'destroyed'          => __('Destroyed', 'zipasgo-woocommerce-shipping'),
+        );
+        if (isset($known[$key])) {
+            return $known[$key];
         }
         $status = trim(str_replace(array('_', '-'), ' ', $status));
 
@@ -1372,6 +1477,9 @@ class ZIPASGO_WC_Shipments
     private static function update_search_meta($order): void
     {
         $values = array((string) $order->get_meta(self::META_SHIPMENT, true));
+        foreach (self::cancelled_shipments($order) as $cancelled) {
+            $values = array_merge($values, array((string) $cancelled['number']), (array) ($cancelled['packages'] ?? array()), (array) ($cancelled['carrier_numbers'] ?? array()));
+        }
         foreach (self::packages($order) as $package) {
             $values[] = (string) ($package['number'] ?? '');
             $values[] = (string) ($package['external_number'] ?? '');

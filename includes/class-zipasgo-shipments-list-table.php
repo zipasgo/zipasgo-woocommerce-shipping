@@ -415,6 +415,13 @@ class ZIPASGO_WC_Shipments_List_Table extends WP_List_Table
             if (is_array($error) && ! empty($error['message'])) {
                 $out .= '<br><span class="carrier-ship-muted">' . esc_html(wp_trim_words((string) $error['message'], 18)) . '</span>';
             }
+            $cancelled = array_map(static function ($entry) {
+                return (string) $entry['number'];
+            }, ZIPASGO_WC_Shipments::cancelled_shipments($order));
+            if ($cancelled !== array()) {
+                /* translators: %s: shipment numbers */
+                $out .= '<br><span class="carrier-ship-muted">' . esc_html(sprintf(__('Cancelled: %s', 'zipasgo-woocommerce-shipping'), implode(', ', $cancelled))) . '</span>';
+            }
 
             return $out;
         }

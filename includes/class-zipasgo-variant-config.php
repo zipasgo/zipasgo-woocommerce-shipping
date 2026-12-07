@@ -127,7 +127,7 @@ class ZIPASGO_WC_Variant_Config
             'type' => 'password',
             'default' => '',
             'desc_tip' => true,
-            'description' => 'Used as Bearer token in Authorization header.',
+            'description' => 'The API key from your ZipasGo account. Ask ZipasGo if you do not have one.',
           ),
           1 => 
           array (
@@ -204,6 +204,15 @@ class ZIPASGO_WC_Variant_Config
             'label' => 'Log every API request and response to WooCommerce logs.',
             'description' => 'For troubleshooting only. Errors are always logged. Names, emails, phone numbers and street addresses are masked. Log source: zipasgo-shipping',
           ),
+          9 => 
+          array (
+            'key' => 'auto_update',
+            'title' => 'Automatic Updates',
+            'type' => 'checkbox',
+            'default' => 'yes',
+            'label' => 'Install new versions of this plugin automatically.',
+            'description' => 'WordPress looks for a new release twice a day and installs it in the background. Turn off to update by hand from the Plugins screen.',
+          ),
         );
     }
 
@@ -218,7 +227,7 @@ class ZIPASGO_WC_Variant_Config
         return array(
             'api_key' => array(
                 'title' => __('API Key', 'zipasgo-woocommerce-shipping'),
-                'description' => __('Used as Bearer token in Authorization header.', 'zipasgo-woocommerce-shipping'),
+                'description' => __('The API key from your ZipasGo account. Ask ZipasGo if you do not have one.', 'zipasgo-woocommerce-shipping'),
             ),
             'api_prefix' => array(
                 'title' => __('API Prefix', 'zipasgo-woocommerce-shipping'),
@@ -254,6 +263,11 @@ class ZIPASGO_WC_Variant_Config
                 'title' => __('Debug Logging', 'zipasgo-woocommerce-shipping'),
                 'label' => __('Log every API request and response to WooCommerce logs.', 'zipasgo-woocommerce-shipping'),
                 'description' => __('For troubleshooting only. Errors are always logged. Names, emails, phone numbers and street addresses are masked. Log source: zipasgo-shipping', 'zipasgo-woocommerce-shipping'),
+            ),
+            'auto_update' => array(
+                'title' => __('Automatic Updates', 'zipasgo-woocommerce-shipping'),
+                'label' => __('Install new versions of this plugin automatically.', 'zipasgo-woocommerce-shipping'),
+                'description' => __('WordPress looks for a new release twice a day and installs it in the background. Turn off to update by hand from the Plugins screen.', 'zipasgo-woocommerce-shipping'),
             ),
         );
     }

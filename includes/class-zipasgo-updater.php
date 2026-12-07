@@ -13,6 +13,10 @@ if (! defined('ABSPATH')) {
  * repository's latest release: its tag is the version (v1.2.3 or 1.2.3) and its
  * zipasgo-woocommerce-shipping.zip asset is the package. No token is sent, so the
  * repository must be public. Pre-releases and drafts are never offered.
+ *
+ * With the "Automatic Updates" setting on (the default), WordPress installs a new release by itself
+ * during its twice-daily background update run, like a plugin from wordpress.org with auto-updates
+ * enabled. Since WordPress 6.6 a release that breaks the site is rolled back.
  */
 class ZIPASGO_WC_Updater
 {
@@ -41,6 +45,60 @@ class ZIPASGO_WC_Updater
         add_filter('upgrader_source_selection', array(__CLASS__, 'keep_folder'), 10, 4);
         add_filter('plugin_row_meta', array(__CLASS__, 'row_links'), 10, 2);
         add_action('upgrader_process_complete', array(__CLASS__, 'flush'), 10, 0);
+        add_filter('auto_update_plugin', array(__CLASS__, 'auto_update'), 20, 2);
+        add_filter('plugin_auto_update_setting_html', array(__CLASS__, 'auto_update_html'), 10, 2);
+    }
+
+    /**
+     * Whether new releases are installed automatically: the plugin's "Automatic Updates" setting, on by default.
+     */
+    public static function auto_update_enabled(): bool
+    {
+        $enabled = 'yes';
+        if (class_exists('ZIPASGO_WC_Variant_Config')) {
+            $settings = ZIPASGO_WC_Variant_Config::carrier_settings();
+            $enabled = (string) ($settings['auto_update'] ?? 'yes');
+        }
+
+        return (bool) apply_filters('zipasgo_wc_auto_update', $enabled === 'yes');
+    }
+
+    /**
+     * WordPress's background updater asks this before installing an update: the plugin's setting decides.
+     *
+     * @param bool|null $update
+     * @param object    $item Update offer; $item->plugin is the plugin basename.
+     * @return bool|null
+     */
+    public static function auto_update($update, $item)
+    {
+        if (! is_object($item) || ! isset($item->plugin) || (string) $item->plugin !== self::$basename) {
+            return $update;
+        }
+
+        return self::auto_update_enabled();
+    }
+
+    /**
+     * Plugins screen, Automatic Updates column: the setting decides, so point to it instead of a toggle.
+     */
+    public static function auto_update_html(string $html, string $plugin_file): string
+    {
+        if ($plugin_file !== self::$basename || ! class_exists('ZIPASGO_WC_Variant_Config')) {
+            return $html;
+        }
+
+        if (self::auto_update_enabled()) {
+            // WordPress hides the "Automatic update scheduled in …" line for plugins whose auto-updates a filter sets.
+            $html = str_replace('auto-update-time hidden', 'auto-update-time', $html);
+        }
+        $url = admin_url('admin.php?page=wc-settings&tab=shipping&section=' . rawurlencode(ZIPASGO_WC_Variant_Config::settings_page_id()));
+
+        return $html . '<br><a href="' . esc_url($url) . '">' . esc_html(sprintf(
+            /* translators: %s: carrier name */
+            __('Change in %s settings', 'zipasgo-woocommerce-shipping'),
+            ZIPASGO_WC_Variant_Config::carrier_name()
+        )) . '</a>';
     }
 
     /**

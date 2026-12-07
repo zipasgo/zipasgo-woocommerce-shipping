@@ -707,7 +707,34 @@ class ZIPASGO_WC_Form_Components
         (function(){
             var btn = document.currentScript.previousElementSibling.previousElementSibling;
             var result = btn.nextElementSibling;
+            var storeKey = "carrier-test-credentials:" + btn.getAttribute("data-action");
+            // A successful test reloads the page to show the services: keep its message across the reload.
+            try {
+                var kept = window.sessionStorage.getItem(storeKey);
+                if (kept) {
+                    window.sessionStorage.removeItem(storeKey);
+                    result.style.display = "inline-flex";
+                    result.className = "carrier-status-badge is-success carrier-test-credentials-result";
+                    result.textContent = kept;
+                }
+            } catch(e) {}
+            // The test saves the text fields; checkboxes and table fields would be lost by the reload.
+            var unsaved = function(){
+                var form = btn.closest("form");
+                if(!form){return "";}
+                var parts = [];
+                Array.prototype.forEach.call(form.elements, function(el){
+                    if(!el.name || el.id === ' . wp_json_encode($rule_key) . '){return;}
+                    if(el.type === "checkbox" || el.type === "radio"){ parts.push(el.name + "=" + el.checked); }
+                    else if(el.name.indexOf("[") !== -1){ parts.push(el.name + "=" + el.value); }
+                });
+                return parts.join("&");
+            };
+            var initial = null;
+            var snapshot = function(){ if(initial === null){ initial = unsaved(); } };
+            if(document.readyState === "complete"){ snapshot(); } else { window.addEventListener("load", snapshot); }
             btn.addEventListener("click", function(){
+                snapshot();
                 var form = btn.closest("form");
                 if(!form){return;}
                 var data = new FormData(form);
@@ -740,7 +767,12 @@ class ZIPASGO_WC_Form_Components
                     var rules = document.getElementById(' . wp_json_encode($rule_key) . ');
                     if(rules && res.data && res.data.rules){
                         rules.value = JSON.stringify(res.data.rules);
-                        setTimeout(function(){ window.location.reload(); }, 600);
+                        if(unsaved() !== initial){
+                            result.textContent = res.data.message + " " + ' . wp_json_encode(__('Save changes to show the services in Service Rules.', 'zipasgo-woocommerce-shipping')) . ';
+                            return;
+                        }
+                        try { window.sessionStorage.setItem(storeKey, res.data.message); } catch(e) {}
+                        setTimeout(function(){ window.location.reload(); }, 1500);
                     }
                 }).catch(function(err){
                     result.className = "carrier-status-badge is-error carrier-test-credentials-result";

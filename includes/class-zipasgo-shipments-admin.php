@@ -135,6 +135,7 @@ class ZIPASGO_WC_Shipments_Admin
         if (! $order instanceof WC_Order) {
             return;
         }
+        ZIPASGO_WC_Shipments::migrate_cancelled($order);
 
         $action = ZIPASGO_WC_Variant_Config::hook('order_box');
         echo '<div class="carrier-ship-box" data-order="' . esc_attr((string) $order->get_id()) . '" data-action="' . esc_attr($action) . '" data-nonce="' . esc_attr(wp_create_nonce($action)) . '">';
@@ -164,8 +165,10 @@ class ZIPASGO_WC_Shipments_Admin
             $out .= '<dt>' . esc_html__('Service', 'zipasgo-woocommerce-shipping') . '</dt><dd>' . esc_html(ZIPASGO_WC_Shipments::service_name($item)) . '</dd>';
         }
 
+        $cancelled_html = self::cancelled_shipments_html($order);
+
         if ($shipment === '') {
-            $out .= '<dt>' . esc_html__('Shipment', 'zipasgo-woocommerce-shipping') . '</dt><dd>' . esc_html__('Not created', 'zipasgo-woocommerce-shipping') . '</dd></dl>';
+            $out .= '<dt>' . esc_html__('Shipment', 'zipasgo-woocommerce-shipping') . '</dt><dd>' . esc_html__('Not created', 'zipasgo-woocommerce-shipping') . '</dd>' . $cancelled_html . '</dl>';
             if (is_array($error) && ! empty($error['message'])) {
                 $out .= '<p class="carrier-ship-error"><strong>' . esc_html__('Last attempt failed:', 'zipasgo-woocommerce-shipping') . '</strong> ' . esc_html((string) $error['message']);
                 if (! empty($error['time'])) {
@@ -190,6 +193,7 @@ class ZIPASGO_WC_Shipments_Admin
             $out .= '</dd>';
         }
         $out .= self::price_rows($buy, $sell);
+        $out .= $cancelled_html;
         $out .= '</dl>';
 
         if ($cancel_needed) {
@@ -258,6 +262,27 @@ class ZIPASGO_WC_Shipments_Admin
         $out .= '</p>';
 
         return $out;
+    }
+
+    /**
+     * "Cancelled" row of the order box: shipments marked as cancelled, with the date.
+     *
+     * @param WC_Order $order
+     */
+    private static function cancelled_shipments_html($order): string
+    {
+        $cancelled = ZIPASGO_WC_Shipments::cancelled_shipments($order);
+        if ($cancelled === array()) {
+            return '';
+        }
+
+        $items = array();
+        foreach ($cancelled as $entry) {
+            $items[] = '<code>' . esc_html((string) $entry['number']) . '</code>'
+                . (! empty($entry['time']) ? '<br><span class="carrier-ship-muted">' . esc_html(self::format_time((int) $entry['time'])) . '</span>' : '');
+        }
+
+        return '<dt>' . esc_html__('Cancelled', 'zipasgo-woocommerce-shipping') . '</dt><dd>' . implode('<br>', $items) . '</dd>';
     }
 
     private static function render_box_assets(): void

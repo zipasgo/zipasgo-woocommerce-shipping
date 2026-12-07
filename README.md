@@ -83,6 +83,7 @@ If a shipment outside the EU has products without any HS code, the order gets a 
 - **Debug Logging**: failed API requests are always written to **WooCommerce > Status > Logs** (source `zipasgo-shipping`). Turn this on to log every request and response as well, for troubleshooting.
   - Names, emails, phone numbers and street addresses are masked in the log.
   - The API key is never written to it.
+- **Automatic Updates**: install new versions of the plugin automatically (on by default). See [Updates](#updates).
 
 ## Using it
 
@@ -92,6 +93,7 @@ If a shipment outside the EU has products without any HS code, the order gets a 
 - **Cancelled or refunded orders**: the plugin cannot cancel a ZipasGo shipment. If the order already has one, it gets a note and a warning in the ZipasGo box.
   - Cancel the shipment in your ZipasGo account, then click **Mark as cancelled** in the box.
   - Until you do, the order is listed under **Cancel in ZipasGo** on the shipments page.
+  - Marking it stops tracking and deletes its label. The box keeps the cancelled shipment number, and the order can be shipped again: click **Create shipment**, or set the order back to Processing.
 - **The ZipasGo box on each order** shows:
   - the shipment and parcel numbers and the carrier's tracking number;
   - the tracking history;
@@ -113,7 +115,7 @@ If a shipment outside the EU has products without any HS code, the order gets a 
 
 The plugin checks this repository for new releases and shows updates in **Dashboard > Updates** and on the **Plugins** screen, like any other plugin.
 
-- **Automatic updates**: click **Enable auto-updates** on the Plugins screen.
+- **Automatic updates** are on by default: WordPress looks for a new release twice a day and installs it in the background. Since WordPress 6.6, an update that breaks the site is rolled back. Turn this off under **Automatic Updates** in the ZipasGo settings; the Plugins screen links there. Automatic updates need WordPress to be able to write to the plugins folder, and they are skipped if WordPress's automatic updates are turned off for the whole site.
 - **Check right away**: use the plugin's **Check for updates** link, or **Check again** on the Updates screen.
 
 ## For developers
@@ -134,6 +136,7 @@ Filters and actions, all prefixed `zipasgo_wc_`:
 | `zipasgo_wc_booked_lookup_pages` | How many pages of the ZipasGo shipments list are searched for older shipments' prices (default 10) |
 | `zipasgo_wc_shipments_capability` | Capability for the Shipments page and label downloads (default `edit_shop_orders`) |
 | `zipasgo_wc_service_provider_class` | Class that talks to the ZipasGo API |
+| `zipasgo_wc_auto_update` | Whether new releases are installed automatically (default: the Automatic Updates setting) |
 | `zipasgo_wc_update_repository` | GitHub repository checked for updates (`owner/name`; an empty string turns update checks off) |
 
 ## Changes

@@ -591,7 +591,7 @@ class ZIPASGO_WC_Package_Defaults
 
         echo '<tr valign="top"><td class="forminp" colspan="2" style="padding-left:0">';
         echo '<div class="carrier-cd">';
-        echo '<div class="carrier-cd-tools"><input type="search" class="carrier-cd-search" placeholder="' . esc_attr__('Find a category', 'zipasgo-woocommerce-shipping') . '">';
+        echo '<div class="carrier-cd-tools"><input type="search" class="carrier-cd-search" placeholder="' . esc_attr__('Find a category', 'zipasgo-woocommerce-shipping') . '" aria-label="' . esc_attr__('Find a category', 'zipasgo-woocommerce-shipping') . '">';
         echo '<span class="carrier-cd-count" aria-live="polite"></span><span class="carrier-cd-summary" role="alert" hidden></span></div>';
         echo '<div class="carrier-cd-scroll"><table class="widefat carrier-cd-table"><thead><tr><th>' . esc_html__('Category', 'zipasgo-woocommerce-shipping') . '</th>';
         foreach ($columns as $label) {

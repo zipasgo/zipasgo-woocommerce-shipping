@@ -74,7 +74,8 @@ class ZIPASGO_WC_Admin_Settings
                 'title' => sprintf(__('%s Settings', 'zipasgo-woocommerce-shipping'), $carrier_name),
                 'type'  => 'title',
                 'id'    => ZIPASGO_WC_Variant_Config::option_key('settings_section'),
-                'desc'  => __('These settings apply globally to this carrier plugin variant across all shipping zones.', 'zipasgo-woocommerce-shipping'),
+                /* translators: %s: carrier name */
+                'desc'  => sprintf(__('These settings apply to %s in every shipping zone.', 'zipasgo-woocommerce-shipping'), $carrier_name),
             ),
         );
 
@@ -218,12 +219,19 @@ class ZIPASGO_WC_Admin_Settings
                 $number = (float) $option['custom_attributes']['max'];
             }
             if ((string) $number !== (string) (float) $value && class_exists('WC_Admin_Settings')) {
-                WC_Admin_Settings::add_error(sprintf(
-                    /* translators: 1: field title, 2: value saved */
-                    __('%1$s must be between the allowed limits; %2$s was saved.', 'zipasgo-woocommerce-shipping'),
-                    (string) ($option['title'] ?? ''),
-                    (string) $number
-                ));
+                $min = $option['custom_attributes']['min'] ?? null;
+                $max = $option['custom_attributes']['max'] ?? null;
+                if ($min !== null && $max !== null) {
+                    /* translators: 1: field title, 2: lowest value, 3: highest value, 4: value saved */
+                    $limits = sprintf(__('%1$s must be from %2$s to %3$s; %4$s was saved.', 'zipasgo-woocommerce-shipping'), (string) ($option['title'] ?? ''), (string) $min, (string) $max, (string) $number);
+                } elseif ($min !== null) {
+                    /* translators: 1: field title, 2: lowest value, 3: value saved */
+                    $limits = sprintf(__('%1$s must be at least %2$s; %3$s was saved.', 'zipasgo-woocommerce-shipping'), (string) ($option['title'] ?? ''), (string) $min, (string) $number);
+                } else {
+                    /* translators: 1: field title, 2: highest value, 3: value saved */
+                    $limits = sprintf(__('%1$s must be at most %2$s; %3$s was saved.', 'zipasgo-woocommerce-shipping'), (string) ($option['title'] ?? ''), (string) $max, (string) $number);
+                }
+                WC_Admin_Settings::add_error($limits);
             }
 
             return (string) (floor($number) == $number ? (int) $number : $number);
@@ -288,7 +296,12 @@ class ZIPASGO_WC_Admin_Settings
         try {
             $services = $this->load_available_services($settings);
             $option_id = ZIPASGO_WC_Variant_Config::option_key('service_rules');
-            $rules = $this->merge_services_into_rules($this->decode_rules(get_option($option_id, '[]')), $services);
+            // Start from the rules on the page, so unsaved changes in the table are kept.
+            $base = isset($_POST[$option_id]) ? $this->decode_rules(wp_unslash((string) $_POST[$option_id])) : array();
+            if ($base === array()) {
+                $base = $this->decode_rules(get_option($option_id, '[]'));
+            }
+            $rules = $this->merge_services_into_rules($base, $services);
             update_option($option_id, wp_json_encode($rules));
 
             // The browser reloads the page after a successful test, so keep the

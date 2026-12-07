@@ -123,6 +123,10 @@ class ZIPASGO_WC_Service_Provider implements ZIPASGO_WC_Service_Provider_Interfa
         $offers = $this->normalize_offers($raw_offers, $settings);
         foreach ($offers as &$offer) {
             $offer['use_liability'] = $use_liability;
+            if (! $use_liability) {
+                // Uninsured offers can still list the free base cover tier; it is not insurance the customer pays for.
+                $offer['insurance'] = array();
+            }
         }
         unset($offer);
 
