@@ -2,6 +2,10 @@
 
 Each release's notes are taken from its section below. Add the new version's section here before tagging a release.
 
+## 1.0.3
+
+- Maintenance release: the plugin works as in 1.0.2. Releases are now published by the ZipasGo release app.
+
 ## 1.0.2
 
 - New bulk action **Create shipments and download labels**: creates the missing shipments for the selected orders, then downloads all their labels as one PDF, so the orders do not have to be selected again. Orders that already have a shipment are not shipped again, but their labels are included.
