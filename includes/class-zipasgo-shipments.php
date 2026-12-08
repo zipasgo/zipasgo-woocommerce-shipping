@@ -26,6 +26,10 @@ class ZIPASGO_WC_Shipments
     public const META_CANCEL_NEEDED = '_zipasgo_wc_cancel_needed';
     /** Shipments the admin marked as cancelled with the carrier: number, package and carrier numbers, time. */
     public const META_CANCELLED = '_zipasgo_wc_cancelled_shipments';
+    /** Shipping line meta: service the admin picked for the shipment instead of the checkout one. */
+    public const ITEM_SHIPMENT_SERVICE_CODE = 'carrier_shipment_service_code';
+    public const ITEM_SHIPMENT_SERVICE_NAME = 'carrier_shipment_service_name';
+    public const ITEM_SHIPMENT_USE_LIABILITY = 'carrier_shipment_use_liability';
 
     /** Recurring Action Scheduler hook that refreshes tracking. */
     public const TRACKING_HOOK = 'zipasgo_wc_tracking_cron';
@@ -298,6 +302,17 @@ class ZIPASGO_WC_Shipments
      */
     public static function service_code(WC_Order_Item_Shipping $item): string
     {
+        // A service the admin picked for the shipment (kept apart from the checkout meta, which the order form can save over).
+        $chosen = (string) $item->get_meta(self::ITEM_SHIPMENT_SERVICE_CODE, true);
+
+        return $chosen !== '' ? $chosen : self::checkout_service_code($item);
+    }
+
+    /**
+     * API service code of the rate the customer chose at checkout.
+     */
+    public static function checkout_service_code(WC_Order_Item_Shipping $item): string
+    {
         // Prefer the API's own code (e.g. "S21"); carrier_offer_id is a lowercased slug kept for older orders.
         $code = (string) $item->get_meta('carrier_service_code', true);
         if ($code === '') {
@@ -318,9 +333,182 @@ class ZIPASGO_WC_Shipments
      */
     public static function service_name(WC_Order_Item_Shipping $item): string
     {
+        $chosen = (string) $item->get_meta(self::ITEM_SHIPMENT_SERVICE_NAME, true);
+        if ($chosen !== '' && (string) $item->get_meta(self::ITEM_SHIPMENT_SERVICE_CODE, true) !== '') {
+            return $chosen;
+        }
+
+        return self::checkout_service_name($item);
+    }
+
+    /**
+     * Service the customer chose at checkout.
+     */
+    public static function checkout_service_name(WC_Order_Item_Shipping $item): string
+    {
         $name = (string) $item->get_meta('carrier_service_name', true);
 
         return $name !== '' ? $name : (string) $item->get_name();
+    }
+
+    /**
+     * Whether the admin picked another service for the shipment than the customer chose.
+     */
+    public static function service_changed(WC_Order_Item_Shipping $item): bool
+    {
+        return (string) $item->get_meta(self::ITEM_SHIPMENT_SERVICE_CODE, true) !== '';
+    }
+
+    /**
+     * Services the carrier offers for this order now, one per service code, cheapest first.
+     * Prices are what the carrier charges, as the API returns them.
+     *
+     * @param WC_Order $order
+     * @return array<int, array{code: string, name: string, cost: float, currency: string, use_liability: string}>
+     * @throws RuntimeException When the carrier cannot be asked.
+     */
+    public static function service_offers($order, bool $fresh = false): array
+    {
+        $cache_key = ZIPASGO_WC_Variant_Config::slug() . '_order_offers_' . $order->get_id();
+        if (! $fresh) {
+            $cached = get_transient($cache_key);
+            if (is_array($cached)) {
+                return $cached;
+            }
+        }
+
+        $provider = self::provider();
+        if (! $provider) {
+            throw new RuntimeException(__('The carrier service provider is not available.', 'zipasgo-woocommerce-shipping'));
+        }
+
+        // Ask as at checkout (insured or not), whatever service was picked since.
+        $package = self::package_from_order($order);
+        $item = self::shipping_item($order);
+        $insured = $item ? (string) $item->get_meta('carrier_use_liability', true) : '';
+        if ($insured === 'yes' || $insured === 'no') {
+            $package['use_liability'] = $insured === 'yes';
+        }
+        $offers = $provider->get_offers($package, ZIPASGO_WC_Variant_Config::carrier_settings());
+
+        $by_code = array();
+        foreach ($offers as $offer) {
+            if (! is_array($offer) || ! isset($offer['cost'])) {
+                continue;
+            }
+            $code = isset($offer['service_code']) && (string) $offer['service_code'] !== ''
+                ? (string) $offer['service_code']
+                : (string) ($offer['id'] ?? '');
+            if ($code === '') {
+                continue;
+            }
+
+            $key = strtolower($code);
+            $cost = (float) $offer['cost'];
+            if (isset($by_code[$key]) && $by_code[$key]['cost'] <= $cost) {
+                continue;
+            }
+            $by_code[$key] = array(
+                'code'          => $code,
+                'name'          => (string) ($offer['service_name'] ?? $offer['label'] ?? $code),
+                'cost'          => $cost,
+                'currency'      => ! empty($offer['currency']) ? strtoupper((string) $offer['currency']) : $order->get_currency(),
+                'use_liability' => isset($offer['use_liability']) ? ($offer['use_liability'] ? 'yes' : 'no') : '',
+            );
+        }
+
+        $list = array_values($by_code);
+        usort($list, static function ($a, $b) {
+            return $a['cost'] <=> $b['cost'];
+        });
+        set_transient($cache_key, $list, 15 * MINUTE_IN_SECONDS);
+
+        return $list;
+    }
+
+    /**
+     * Makes the order's next shipment use another service. The customer's shipping line (name and price) stays.
+     *
+     * @param WC_Order $order
+     * @return array{ok: bool, message: string}
+     */
+    public static function change_service($order, string $code): array
+    {
+        $item = self::shipping_item($order);
+        if (! $item) {
+            /* translators: 1: order number, 2: carrier name */
+            return self::result(false, sprintf(__('Order #%1$s is not shipped with %2$s.', 'zipasgo-woocommerce-shipping'), $order->get_order_number(), ZIPASGO_WC_Variant_Config::carrier_name()));
+        }
+
+        self::migrate_cancelled($order);
+        $existing = (string) $order->get_meta(self::META_SHIPMENT, true);
+        if ($existing !== '') {
+            /* translators: 1: order number, 2: shipment number */
+            return self::result(false, sprintf(__('Order #%1$s already has shipment %2$s; its service can no longer be changed.', 'zipasgo-woocommerce-shipping'), $order->get_order_number(), $existing));
+        }
+
+        $find = static function (array $offers) use ($code): ?array {
+            foreach ($offers as $offer) {
+                if (strcasecmp($offer['code'], $code) === 0) {
+                    return $offer;
+                }
+            }
+
+            return null;
+        };
+
+        try {
+            $offer = $find(self::service_offers($order));
+            if ($offer === null) {
+                $offer = $find(self::service_offers($order, true));
+            }
+        } catch (Throwable $e) {
+            return self::result(false, rtrim(trim(wp_strip_all_tags($e->getMessage())), '.') . '.');
+        }
+
+        if ($offer === null) {
+            return self::result(false, __('This service is not available for the order any more. Choose another one.', 'zipasgo-woocommerce-shipping'));
+        }
+
+        $old_name = self::service_name($item);
+        if (strcasecmp(self::service_code($item), $offer['code']) === 0) {
+            return self::result(true, sprintf(
+                /* translators: %s: service name */
+                __('The order already uses %s.', 'zipasgo-woocommerce-shipping'),
+                $old_name
+            ));
+        }
+
+        if (strcasecmp(self::checkout_service_code($item), $offer['code']) === 0) {
+            // Back to the customer's choice.
+            $item->delete_meta_data(self::ITEM_SHIPMENT_SERVICE_CODE);
+            $item->delete_meta_data(self::ITEM_SHIPMENT_SERVICE_NAME);
+            $item->delete_meta_data(self::ITEM_SHIPMENT_USE_LIABILITY);
+        } else {
+            $item->update_meta_data(self::ITEM_SHIPMENT_SERVICE_CODE, $offer['code']);
+            $item->update_meta_data(self::ITEM_SHIPMENT_SERVICE_NAME, $offer['name']);
+            // Insure as the offer was priced: the carrier may not insure every service.
+            $item->update_meta_data(self::ITEM_SHIPMENT_USE_LIABILITY, $offer['use_liability']);
+        }
+        $item->save();
+
+        // An earlier failure was about the old service.
+        $order->delete_meta_data(self::META_ERROR);
+        $order->add_order_note(sprintf(
+            /* translators: 1: carrier name, 2: old service, 3: new service, 4: carrier price */
+            __('%1$s service changed from %2$s to %3$s (%4$s) for the shipment. The shipping price the customer paid is unchanged.', 'zipasgo-woocommerce-shipping'),
+            ZIPASGO_WC_Variant_Config::carrier_name(),
+            $old_name,
+            $offer['name'],
+            self::format_money($offer['cost'], $offer['currency'])
+        ), 0, true);
+        $order->save();
+
+        return self::result(true, sprintf(
+            /* translators: %s: service name */
+            __('Service changed to %s. Create the shipment when ready.', 'zipasgo-woocommerce-shipping'),
+            $offer['name']
+        ));
     }
 
     /**
@@ -1424,7 +1612,13 @@ class ZIPASGO_WC_Shipments
 
         // Insure the shipment only if the price the customer paid included insurance.
         $shipping_item = $shipping_item ?: self::shipping_item($order);
-        $insured = $shipping_item ? (string) $shipping_item->get_meta('carrier_use_liability', true) : '';
+        $insured = '';
+        if ($shipping_item && self::service_changed($shipping_item)) {
+            $insured = (string) $shipping_item->get_meta(self::ITEM_SHIPMENT_USE_LIABILITY, true);
+        }
+        if ($insured === '' && $shipping_item) {
+            $insured = (string) $shipping_item->get_meta('carrier_use_liability', true);
+        }
         if ($insured === 'yes' || $insured === 'no') {
             $package['use_liability'] = $insured === 'yes';
         }

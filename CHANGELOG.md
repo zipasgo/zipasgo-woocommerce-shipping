@@ -2,6 +2,14 @@
 
 Each release's notes are taken from its section below. Add the new version's section here before tagging a release.
 
+## 1.0.2
+
+- New bulk action **Create shipments and download labels**: creates the missing shipments for the selected orders, then downloads all their labels as one PDF, so the orders do not have to be selected again. Orders that already have a shipment are not shipped again, but their labels are included.
+- On the WooCommerce Orders list, the ZipasGo bulk actions are grouped under **ZipasGo**.
+- The service can be changed before the shipment is created: click **Change service** in the order's ZipasGo box and choose from the services ZipasGo offers for that order, with their prices. The price the customer paid does not change.
+- ZipasGo can be shown only for products with certain shipping classes, or hidden for them. Set this in the ZipasGo method of each shipping zone.
+- The user manual has new sections on shipping orders and troubleshooting.
+
 ## 1.0.1
 
 - Automatic updates: new releases are installed in the background, on by default. Turn this off under Automatic Updates in the ZipasGo settings. Sites on 1.0.0 need to install 1.0.1 once by hand (or enable auto-updates for the plugin on the Plugins screen).

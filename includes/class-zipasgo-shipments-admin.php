@@ -162,7 +162,15 @@ class ZIPASGO_WC_Shipments_Admin
 
         $out .= '<dl class="carrier-ship-dl">';
         if ($item) {
-            $out .= '<dt>' . esc_html__('Service', 'zipasgo-woocommerce-shipping') . '</dt><dd>' . esc_html(ZIPASGO_WC_Shipments::service_name($item)) . '</dd>';
+            $out .= '<dt>' . esc_html__('Service', 'zipasgo-woocommerce-shipping') . '</dt><dd>' . esc_html(ZIPASGO_WC_Shipments::service_name($item));
+            if (ZIPASGO_WC_Shipments::service_changed($item)) {
+                /* translators: %s: service the customer chose at checkout */
+                $out .= '<br><span class="carrier-ship-muted">' . esc_html(sprintf(__('Customer chose %s', 'zipasgo-woocommerce-shipping'), ZIPASGO_WC_Shipments::checkout_service_name($item))) . '</span>';
+            }
+            if ($shipment === '') {
+                $out .= '<br><button type="button" class="button-link" data-op="offers">' . esc_html__('Change service', 'zipasgo-woocommerce-shipping') . '</button>';
+            }
+            $out .= '</dd>';
         }
 
         $cancelled_html = self::cancelled_shipments_html($order);
@@ -265,6 +273,51 @@ class ZIPASGO_WC_Shipments_Admin
     }
 
     /**
+     * Order box content for choosing another service before the shipment is created.
+     *
+     * @param WC_Order $order
+     * @param array<int, array{code: string, name: string, cost: float, currency: string, use_liability: string}> $offers
+     */
+    public static function service_picker_html($order, array $offers): string
+    {
+        $item = ZIPASGO_WC_Shipments::shipping_item($order);
+        $current = $item ? ZIPASGO_WC_Shipments::service_code($item) : '';
+        $field = ZIPASGO_WC_Variant_Config::slug() . '-service-' . $order->get_id();
+        $listed = false;
+
+        $options = '';
+        foreach ($offers as $offer) {
+            $is_current = strcasecmp($offer['code'], $current) === 0;
+            $listed = $listed || $is_current;
+            $text = sprintf('%s (%s) · %s', $offer['name'], $offer['code'], ZIPASGO_WC_Shipments::format_money($offer['cost'], $offer['currency']));
+            if ($is_current) {
+                /* translators: %s: service, code and price */
+                $text = sprintf(__('%s · current', 'zipasgo-woocommerce-shipping'), $text);
+            }
+            $options .= '<option value="' . esc_attr($offer['code']) . '"' . selected($is_current, true, false) . '>' . esc_html($text) . '</option>';
+        }
+
+        $out = '<p><label for="' . esc_attr($field) . '"><strong>' . esc_html__('Service for the shipment', 'zipasgo-woocommerce-shipping') . '</strong></label></p>';
+        $out .= '<select id="' . esc_attr($field) . '" data-field="service" style="width:100%;max-width:100%">' . $options . '</select>';
+        if (! $listed && $item) {
+            $out .= '<p class="carrier-ship-warn">' . esc_html(sprintf(
+                /* translators: %s: service name */
+                __('%s is not offered for this order now.', 'zipasgo-woocommerce-shipping'),
+                ZIPASGO_WC_Shipments::service_name($item)
+            )) . '</p>';
+        }
+        $out .= '<p class="carrier-ship-muted">' . esc_html(sprintf(
+            /* translators: %s: carrier name */
+            __('Prices are what %s charges for this order. The shipping price the customer paid does not change.', 'zipasgo-woocommerce-shipping'),
+            ZIPASGO_WC_Variant_Config::carrier_name()
+        )) . '</p>';
+        $out .= '<p class="carrier-ship-actions"><button type="button" class="button button-primary" data-op="set_service">' . esc_html__('Use this service', 'zipasgo-woocommerce-shipping') . '</button>'
+            . '<button type="button" class="button" data-op="box">' . esc_html__('Cancel', 'zipasgo-woocommerce-shipping') . '</button></p>';
+
+        return $out;
+    }
+
+    /**
      * "Cancelled" row of the order box: shipments marked as cancelled, with the date.
      *
      * @param WC_Order $order
@@ -315,6 +368,7 @@ class ZIPASGO_WC_Shipments_Admin
             .carrier-ship-notice.is-error{background:#fcf0f1;border-color:#d63638}
             .carrier-ship-actions{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0}
             .carrier-ship-box.is-busy{opacity:.6;pointer-events:none}
+            .carrier-ship-dl .button-link{font-size:12px}
         </style>
         <script>
         document.addEventListener('click', function (e) {
@@ -323,6 +377,8 @@ class ZIPASGO_WC_Shipments_Admin
             e.preventDefault();
             var box = btn.closest('.carrier-ship-box');
             var body = new URLSearchParams({action: box.dataset.action, nonce: box.dataset.nonce, order_id: box.dataset.order, op: btn.dataset.op});
+            var service = box.querySelector('select[data-field="service"]');
+            if (service) { body.append('service', service.value); }
             box.classList.add('is-busy');
             btn.setAttribute('aria-busy', 'true');
             fetch(window.ajaxurl || '<?php echo esc_url_raw(admin_url('admin-ajax.php')); ?>', {method: 'POST', credentials: 'same-origin', body: body})
@@ -351,7 +407,26 @@ class ZIPASGO_WC_Shipments_Admin
         }
 
         $op = sanitize_key((string) ($_POST['op'] ?? ''));
-        if ($op === 'create') {
+        if ($op === 'box') {
+            wp_send_json_success(array('html' => self::box_html($order), 'message' => ''));
+        }
+        if ($op === 'offers') {
+            try {
+                $html = self::service_picker_html($order, ZIPASGO_WC_Shipments::service_offers($order, true));
+            } catch (Throwable $e) {
+                $message = sprintf(
+                    /* translators: %s: error message */
+                    __('Could not load the services: %s', 'zipasgo-woocommerce-shipping'),
+                    rtrim(trim(wp_strip_all_tags($e->getMessage())), '.') . '.'
+                );
+                wp_send_json_success(array('html' => self::box_html($order, $message, false), 'message' => $message));
+            }
+            wp_send_json_success(array('html' => $html, 'message' => ''));
+        }
+
+        if ($op === 'set_service') {
+            $result = ZIPASGO_WC_Shipments::change_service($order, sanitize_text_field(wp_unslash((string) ($_POST['service'] ?? ''))));
+        } elseif ($op === 'create') {
             $result = ZIPASGO_WC_Shipments::create_shipment($order, true);
         } elseif ($op === 'track') {
             $result = ZIPASGO_WC_Shipments::sync_tracking($order);
@@ -596,7 +671,67 @@ class ZIPASGO_WC_Shipments_Admin
             self::redirect_with_results(array(array('ok' => false, 'message' => $error)), $back);
         }
 
+        if ($action === 'create_labels') {
+            list($results, $label_ids) = self::create_with_labels($ids);
+            self::redirect_with_results($results, $back, $label_ids);
+        }
+
         self::redirect_with_results(self::run_bulk($action, $ids), $back);
+    }
+
+    /**
+     * Creates the missing shipments and lists the orders whose labels are ready to download,
+     * including orders that already had a shipment.
+     *
+     * @param array<int, int> $ids
+     * @return array{0: array<int, array{ok: bool, message: string}>, 1: array<int, int>}
+     */
+    public static function create_with_labels(array $ids): array
+    {
+        $results = array();
+        $label_ids = array();
+        foreach ($ids as $id) {
+            $order = wc_get_order($id);
+            if (! $order instanceof WC_Order) {
+                continue;
+            }
+
+            ZIPASGO_WC_Shipments::migrate_cancelled($order);
+            $shipment = (string) $order->get_meta(ZIPASGO_WC_Shipments::META_SHIPMENT, true);
+            if ($shipment === '') {
+                $result = ZIPASGO_WC_Shipments::create_shipment($order, true);
+                $results[] = $result;
+                if (empty($result['ok'])) {
+                    continue;
+                }
+                $order = wc_get_order($id);
+                if (! $order instanceof WC_Order) {
+                    continue;
+                }
+                // Creating already tried to save the label and says so in its message when it could not.
+                $has_label = ZIPASGO_WC_Shipments::has_labels($order);
+            } else {
+                // Fetches the label again if its file is missing.
+                $has_label = ZIPASGO_WC_Shipments::label_paths($order) !== array();
+                $results[] = $has_label
+                    ? array(
+                        'ok'      => true,
+                        /* translators: 1: order number, 2: shipment number */
+                        'message' => sprintf(__('Order #%1$s already has shipment %2$s; its label is included.', 'zipasgo-woocommerce-shipping'), $order->get_order_number(), $shipment),
+                    )
+                    : array(
+                        'ok'      => false,
+                        /* translators: 1: order number, 2: shipment number */
+                        'message' => sprintf(__('Order #%1$s already has shipment %2$s, but its label could not be fetched. Try again later.', 'zipasgo-woocommerce-shipping'), $order->get_order_number(), $shipment),
+                    );
+            }
+
+            if ($has_label) {
+                $label_ids[] = (int) $order->get_id();
+            }
+        }
+
+        return array($results, $label_ids);
     }
 
     /**
@@ -626,11 +761,12 @@ class ZIPASGO_WC_Shipments_Admin
 
     /**
      * @param array<int, array{ok: bool, message: string}> $results
+     * @param array<int, int> $label_ids Orders whose labels the next page downloads automatically.
      */
-    private static function redirect_with_results(array $results, string $url): void
+    private static function redirect_with_results(array $results, string $url, array $label_ids = array()): void
     {
         $key = ZIPASGO_WC_Variant_Config::slug() . '_ship_' . wp_generate_password(8, false, false);
-        set_transient($key, $results, 5 * MINUTE_IN_SECONDS);
+        set_transient($key, array('results' => $results, 'labels' => $label_ids, 'downloaded' => false), 5 * MINUTE_IN_SECONDS);
         wp_safe_redirect(add_query_arg(ZIPASGO_WC_Variant_Config::slug() . '_results', $key, $url));
         exit;
     }
@@ -647,9 +783,20 @@ class ZIPASGO_WC_Shipments_Admin
             return;
         }
 
-        $results = get_transient($key);
-        if (! is_array($results) || $results === array()) {
+        $payload = get_transient($key);
+        if (! is_array($payload)) {
             return;
+        }
+        $results = isset($payload['results']) && is_array($payload['results']) ? $payload['results'] : array();
+        $label_ids = isset($payload['labels']) && is_array($payload['labels']) ? array_map('intval', $payload['labels']) : array();
+
+        if ($label_ids !== array()) {
+            self::render_labels_notice($label_ids, empty($payload['downloaded']));
+            if (empty($payload['downloaded'])) {
+                // Start the download only once, not again when the page is reloaded.
+                $payload['downloaded'] = true;
+                set_transient($key, $payload, 5 * MINUTE_IN_SECONDS);
+            }
         }
 
         $ok = array_filter($results, static function ($r) {
@@ -668,6 +815,30 @@ class ZIPASGO_WC_Shipments_Admin
                 echo '<li>' . esc_html((string) $result['message']) . '</li>';
             }
             echo '</ul></div>';
+        }
+    }
+
+    /**
+     * Notice with a link to the labels of the given orders; with $start, the download begins by itself.
+     *
+     * @param array<int, int> $label_ids
+     */
+    private static function render_labels_notice(array $label_ids, bool $start): void
+    {
+        $url = self::labels_url($label_ids);
+        $count = count($label_ids);
+        $text = $start
+            /* translators: %d: number of orders */
+            ? _n('The label of %d order is downloading. If the download does not start, use the link.', 'The labels of %d orders are downloading as one file. If the download does not start, use the link.', $count, 'zipasgo-woocommerce-shipping')
+            /* translators: %d: number of orders */
+            : _n('The label of %d order is ready.', 'The labels of %d orders are ready as one file.', $count, 'zipasgo-woocommerce-shipping');
+
+        echo '<div class="notice notice-info is-dismissible"><p>' . esc_html(sprintf($text, $count))
+            . ' <a class="button button-small" href="' . esc_url($url) . '">' . esc_html(_n('Download label', 'Download labels', $count, 'zipasgo-woocommerce-shipping')) . '</a></p></div>';
+
+        if ($start) {
+            // The response is an attachment, so the browser stays on this page.
+            echo '<script>window.addEventListener("load", function () { window.location.assign(' . wp_json_encode(esc_url_raw($url)) . '); });</script>';
         }
     }
 
@@ -726,8 +897,8 @@ class ZIPASGO_WC_Shipments_Admin
     /* ------------------------------------------------------------------ */
 
     /**
-     * @param array<string, string> $actions
-     * @return array<string, string>
+     * @param array<string, string|array<string, string>> $actions
+     * @return array<string, string|array<string, string>>
      */
     public static function register_order_bulk_actions($actions)
     {
@@ -735,14 +906,16 @@ class ZIPASGO_WC_Shipments_Admin
             return $actions;
         }
 
-        $carrier = ZIPASGO_WC_Variant_Config::carrier_name();
+        // A nested array is shown as an <optgroup> named after the carrier (WordPress 5.6+).
+        $group = ZIPASGO_WC_Variant_Config::carrier_name();
         $prefix = ZIPASGO_WC_Variant_Config::slug() . '_';
-        /* translators: %s: carrier name */
-        $actions[$prefix . 'labels'] = sprintf(__('Download %s labels', 'zipasgo-woocommerce-shipping'), $carrier);
-        /* translators: %s: carrier name */
-        $actions[$prefix . 'track'] = sprintf(__('Update %s tracking', 'zipasgo-woocommerce-shipping'), $carrier);
-        /* translators: %s: carrier name */
-        $actions[$prefix . 'create'] = sprintf(__('Create %s shipments', 'zipasgo-woocommerce-shipping'), $carrier);
+        $existing = isset($actions[$group]) && is_array($actions[$group]) ? $actions[$group] : array();
+        $actions[$group] = array_merge($existing, array(
+            $prefix . 'create_labels' => __('Create shipments and download labels', 'zipasgo-woocommerce-shipping'),
+            $prefix . 'create'        => __('Create shipments', 'zipasgo-woocommerce-shipping'),
+            $prefix . 'labels'        => __('Download labels', 'zipasgo-woocommerce-shipping'),
+            $prefix . 'track'         => __('Update tracking', 'zipasgo-woocommerce-shipping'),
+        ));
 
         return $actions;
     }
@@ -765,6 +938,11 @@ class ZIPASGO_WC_Shipments_Admin
         if ($op === 'labels') {
             $error = self::send_labels($ids);
             self::redirect_with_results(array(array('ok' => false, 'message' => $error)), (string) $redirect);
+        }
+
+        if ($op === 'create_labels') {
+            list($results, $label_ids) = self::create_with_labels($ids);
+            self::redirect_with_results($results, (string) $redirect, $label_ids);
         }
 
         if (in_array($op, array('track', 'create'), true)) {
@@ -814,6 +992,9 @@ class ZIPASGO_WC_Shipments_Admin
             'carrier_insurance',
             'carrier_insurance_price',
             'carrier_use_liability',
+            ZIPASGO_WC_Shipments::ITEM_SHIPMENT_SERVICE_CODE,
+            ZIPASGO_WC_Shipments::ITEM_SHIPMENT_SERVICE_NAME,
+            ZIPASGO_WC_Shipments::ITEM_SHIPMENT_USE_LIABILITY,
         ));
     }
 

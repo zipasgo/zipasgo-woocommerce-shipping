@@ -2,6 +2,26 @@
 
 Live ZipasGo shipping prices at your WooCommerce checkout. Shipments are created in ZipasGo when an order is paid, and labels and tracking are available in your WordPress admin.
 
+**What the plugin does**
+
+- Shows ZipasGo services at checkout with live prices and your own price rules.
+- Creates the ZipasGo shipment when an order becomes Processing or Completed, or when you click a button.
+- Downloads labels, for one order or many at once as one PDF.
+- Refreshes tracking and shows it to you and to your customers.
+- Shows what ZipasGo charges you, what the customer paid for shipping, and your margin.
+
+**Contents**
+
+1. [Requirements](#requirements)
+2. [Installation](#installation)
+3. [Setup](#setup)
+4. [Shipping orders](#shipping-orders)
+5. [Tracking](#tracking)
+6. [Cancelled or refunded orders](#cancelled-or-refunded-orders)
+7. [Troubleshooting](#troubleshooting)
+8. [Updates](#updates)
+9. [For developers](#for-developers)
+
 ## Requirements
 
 - WordPress 6.0 or later
@@ -11,12 +31,14 @@ Live ZipasGo shipping prices at your WooCommerce checkout. Shipments are created
 
 ## Installation
 
-1. Download `zipasgo-woocommerce-shipping.zip` from the latest release on the [Releases page](../../releases/latest).
+1. Download `zipasgo-woocommerce-shipping.zip` from the latest release on the [Releases page](https://github.com/mijora/zipasgo-woocommerce/releases/latest).
    Use the file attached to the release, not the green **Code > Download ZIP** button.
 2. In WordPress, go to **Plugins > Add New Plugin > Upload Plugin**, choose the ZIP and click **Install Now**.
 3. Click **Activate**.
 
 ## Setup
+
+Setup takes five steps. Steps 1 to 4 are needed before ZipasGo appears at checkout.
 
 ### 1. Connect your ZipasGo account
 
@@ -32,7 +54,7 @@ Parcels are picked up from your store address. Check it under **WooCommerce > Se
 
 ### 2. Choose services and prices
 
-Each service in **Service Rules** is offered at checkout only once you enable it. For each service you can set:
+A service in **Service Rules** is offered at checkout only once you enable it. For each service you can set:
 
 - **Countries**: where it is offered. Leave empty for every country the service covers.
 - **Price**:
@@ -47,6 +69,19 @@ New services that ZipasGo adds later stay hidden until you enable them.
 ### 3. Add ZipasGo to your shipping zones
 
 Go to **WooCommerce > Settings > Shipping > Shipping zones**, open a zone and add the **ZipasGo Dynamic Shipping** method. Do this for each zone where ZipasGo should be offered.
+
+**Only for some products.** To offer ZipasGo only for products with certain shipping classes, or to hide it for them, edit the method in the zone:
+
+- **Shipping classes** sets the rule:
+  - **Show for all products**: no restriction (the default).
+  - **Show only if every product has one of the classes below**: every product in the cart must have one of the classes.
+  - **Show if at least one product has one of the classes below**: one such product is enough.
+  - **Hide if any product has one of the classes below**: for example, to hide ZipasGo when the cart has a bulky item.
+- **Classes**: the shipping classes the rule uses. **No shipping class** stands for products without a class.
+
+Variations use their own shipping class, or the parent product's when set to "Same as parent". Products that are not shipped (virtual products) are ignored. If no class is chosen, the rule has no effect.
+
+Shipping classes are created under **WooCommerce > Settings > Shipping > Classes** and set on the product's **Shipping** tab.
 
 ### 4. Give your products a weight and size
 
@@ -72,7 +107,7 @@ If the product has none of these, the plugin falls back as follows:
 
 If a shipment outside the EU has products without any HS code, the order gets a note naming them.
 
-### 6. Other settings
+### Other settings
 
 - **Prices With VAT**: show ZipasGo prices including VAT. Leave this off if WooCommerce adds tax to shipping itself.
 - **Insurance**: insure each parcel up to the value of the goods. ZipasGo picks the cover level and adds its cost to the shipping price shown at checkout. Basic cover of 50 to 200 EUR, depending on the service, is always included for free.
@@ -85,35 +120,128 @@ If a shipment outside the EU has products without any HS code, the order gets a 
   - The API key is never written to it.
 - **Automatic Updates**: install new versions of the plugin automatically (on by default). See [Updates](#updates).
 
-## Using it
+## Shipping orders
 
-- **Checkout**: once the customer has entered a country and postcode, the enabled ZipasGo services are shown with your prices. The same address is not looked up again for 10 minutes.
-- **Cash on delivery**: ZipasGo does not offer it. The cash on delivery payment method is hidden while a ZipasGo option is selected.
-- **Shipments**: a shipment is created in ZipasGo when the order becomes **Processing** or **Completed**. If ZipasGo refuses it, the order gets a note with the reason, and you can fix the problem and click **Create shipment** on the order.
-- **Cancelled or refunded orders**: the plugin cannot cancel a ZipasGo shipment. If the order already has one, it gets a note and a warning in the ZipasGo box.
-  - Cancel the shipment in your ZipasGo account, then click **Mark as cancelled** in the box.
-  - Until you do, the order is listed under **Cancel in ZipasGo** on the shipments page.
-  - Marking it stops tracking and deletes its label. The box keeps the cancelled shipment number, and the order can be shipped again: click **Create shipment**, or set the order back to Processing.
-- **The ZipasGo box on each order** shows:
-  - the shipment and parcel numbers and the carrier's tracking number;
-  - the tracking history;
-  - what ZipasGo charges you, what the customer paid for shipping, and the difference;
-  - the **Download label**, **Get tracking** and **Create shipment** buttons.
-- **WooCommerce > ZipasGo shipments** lists every order shipped with ZipasGo:
-  - shipment and tracking numbers, tracking status, and your cost and price;
-  - filters for failed, finished and not created shipments, and for shipments still to cancel in ZipasGo, plus search;
-  - **Not created** lists only Processing and Completed orders;
-  - the number of orders per page is set under **Screen Options**;
-  - bulk actions to download labels as one PDF, update tracking or create shipments.
+### At checkout
 
-  The same bulk actions are added to the WooCommerce Orders list.
-- **Labels** are stored in `wp-content/uploads/zipasgo-labels/`. Direct web access to this folder is blocked on Apache. On nginx, the random file names are the only protection.
-- **Tracking** is refreshed automatically until a parcel is delivered, returned or cancelled. Customers see the tracking number and status in their order emails and on their account's order page. The number links to the ZipasGo tracking page.
-  - The refresh runs on WordPress's scheduler, which only runs when the site has visitors. On a quiet site, run `wp-cron.php` from a server cron job.
+Once the customer has entered a country and postcode, the enabled ZipasGo services are shown with your prices. The same address is not looked up again for 10 minutes.
+
+ZipasGo does not offer cash on delivery. The cash on delivery payment method is hidden while a ZipasGo option is selected.
+
+### Creating shipments
+
+A shipment is created in ZipasGo automatically when the order becomes **Processing** or **Completed**, and its label is saved right away. You can also create shipments by hand:
+
+- **One order**: click **Create shipment** in the ZipasGo box on the order page.
+- **Several orders**: use the bulk actions (see [Bulk actions](#bulk-actions)).
+
+If ZipasGo refuses a shipment, the order gets a note with the reason and the ZipasGo box shows it. Fix the problem (for example the phone number or the address) and click **Create shipment** again.
+
+### Changing the service before shipping
+
+Until the shipment is created, you can send an order with a different ZipasGo service than the customer chose, for example a courier instead of a parcel locker.
+
+1. In the ZipasGo box on the order page, click **Change service** under the service name.
+2. The box lists the services ZipasGo offers for this order's address and parcel, with what ZipasGo charges for each, cheapest first. The current service is marked **current**.
+3. Choose a service and click **Use this service**. Click **Cancel** to keep the current one.
+
+The shipment is then created with the new service, whether you create it by hand or it is created automatically. The order gets a note about the change, and the box shows which service the customer chose.
+
+The shipping line on the order, and the price the customer paid, do not change. The margin is worked out from what ZipasGo charges for the new service. To go back, choose the customer's service again.
+
+Once a shipment exists, its service can no longer be changed.
+
+### The ZipasGo box on each order
+
+The box on the order page shows:
+
+- the service, with **Change service** while no shipment exists;
+- the shipment and parcel numbers and the carrier's tracking number;
+- the tracking history;
+- what ZipasGo charges you, what the customer paid for shipping, and the margin;
+- the **Create shipment**, **Download label** and **Get tracking** buttons.
+
+### Bulk actions
+
+On the **WooCommerce > Orders** list, the ZipasGo actions are grouped under **ZipasGo** in the **Bulk actions** menu. Select the orders, choose an action and click **Apply**.
+
+| Action | What it does |
+|---|---|
+| **Create shipments and download labels** | Creates the missing shipments, then downloads the labels of all selected orders as one PDF. Orders that already have a shipment are not shipped again, but their labels are included. |
+| **Create shipments** | Creates the missing shipments. |
+| **Download labels** | Downloads the labels of the selected orders as one PDF. |
+| **Update tracking** | Refreshes tracking for the selected orders now. |
+
+With **Create shipments and download labels**, the page reloads with the result for each order, and the label download starts by itself. If it does not start, click **Download labels** in the notice. Orders whose shipment failed are listed with the reason and left out of the PDF.
+
+### The ZipasGo shipments page
+
+**WooCommerce > ZipasGo shipments** lists every order shipped with ZipasGo:
+
+- shipment and tracking numbers, tracking status, and your cost and price;
+- filters for shipments in transit, finished, failed and not created, and for shipments still to cancel in ZipasGo, plus search;
+- **Not created** lists only Processing and Completed orders;
+- the number of orders per page is set under **Screen Options**;
+- the same bulk actions as the Orders list.
+
+### Labels
+
+Labels of several orders are merged into one PDF, ready to print. If a label cannot be merged, they are downloaded as a ZIP file instead.
+
+Labels are stored in `wp-content/uploads/zipasgo-labels/`. Direct web access to this folder is blocked on Apache. On nginx, the random file names are the only protection.
+
+## Tracking
+
+Tracking is refreshed automatically until a parcel is delivered, returned or cancelled. Click **Get tracking** on the order, or use the **Update tracking** bulk action, to refresh it right away.
+
+Customers see the tracking number and status in their order emails and on their account's order page. The number links to the ZipasGo tracking page.
+
+With **Complete On Delivery** on, the order is marked Completed when every parcel has been delivered.
+
+The refresh runs on WordPress's scheduler, which only runs when the site has visitors. On a quiet site, run `wp-cron.php` from a server cron job.
+
+## Cancelled or refunded orders
+
+The plugin cannot cancel a ZipasGo shipment. If a cancelled or refunded order already has one, the order gets a note and a warning in the ZipasGo box.
+
+1. Cancel the shipment in your ZipasGo account.
+2. Click **Mark as cancelled** in the box.
+
+Until you do, the order is listed under **Cancel in ZipasGo** on the shipments page.
+
+Marking it stops tracking and deletes its label. The box keeps the cancelled shipment number, and the order can be shipped again: click **Create shipment**, or set the order back to Processing.
+
+## Troubleshooting
+
+**ZipasGo does not appear at checkout**
+
+- Click **Test credentials** on the ZipasGo settings page to check the API key.
+- Check that at least one service is enabled in **Service Rules**, and that its **Countries** include the customer's country.
+- Check that the **ZipasGo Dynamic Shipping** method is added to the shipping zone of the customer's address, and is enabled.
+- If the method uses a **Shipping classes** rule, check the shipping classes of the products in the cart.
+- Prices are asked for only once the customer has entered a country and a valid postcode.
+- Look for errors under **WooCommerce > Status > Logs**, source `zipasgo-shipping`.
+
+**Prices look wrong**
+
+- Check the weight and size of the products. Products without them are sent as 1 kg and 10 cm per side; the order gets a note naming them.
+- Check **Prices With VAT** and the price rule of the service.
+
+**A shipment was not created**
+
+The order note and the ZipasGo box show ZipasGo's reason. Common causes are a missing **Sender Phone** and an incomplete customer address or phone number. Fix it and click **Create shipment**.
+
+**A label does not download**
+
+The label is fetched from ZipasGo again when its file is missing. If that also fails, wait a few minutes and try again; the order note says what went wrong.
+
+**Tracking is not updated**
+
+Tracking is refreshed every **Tracking Interval** hours, and only when the site has visitors (see [Tracking](#tracking)). Click **Get tracking** to refresh it right away.
 
 ## Updates
 
-The plugin checks this repository for new releases and shows updates in **Dashboard > Updates** and on the **Plugins** screen, like any other plugin.
+The plugin checks its GitHub repository for new releases and shows updates in **Dashboard > Updates** and on the **Plugins** screen, like any other plugin.
 
 - **Automatic updates** are on by default: WordPress looks for a new release twice a day and installs it in the background. Since WordPress 6.6, an update that breaks the site is rolled back. Turn this off under **Automatic Updates** in the ZipasGo settings; the Plugins screen links there. Automatic updates need WordPress to be able to write to the plugins folder, and they are skipped if WordPress's automatic updates are turned off for the whole site.
 - **Check right away**: use the plugin's **Check for updates** link, or **Check again** on the Updates screen.
@@ -138,6 +266,8 @@ Filters and actions, all prefixed `zipasgo_wc_`:
 | `zipasgo_wc_service_provider_class` | Class that talks to the ZipasGo API |
 | `zipasgo_wc_auto_update` | Whether new releases are installed automatically (default: the Automatic Updates setting) |
 | `zipasgo_wc_update_repository` | GitHub repository checked for updates (`owner/name`; an empty string turns update checks off) |
+
+Whether the shipping method is offered can also be changed with WooCommerce's `woocommerce_shipping_zipasgo_dynamic_is_available` filter.
 
 ## Changes
 

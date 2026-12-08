@@ -51,9 +51,10 @@ class ZIPASGO_WC_Shipments_List_Table extends WP_List_Table
     protected function get_bulk_actions()
     {
         return array(
-            'labels' => __('Download labels', 'zipasgo-woocommerce-shipping'),
-            'track'  => __('Update tracking', 'zipasgo-woocommerce-shipping'),
-            'create' => __('Create shipment', 'zipasgo-woocommerce-shipping'),
+            'create_labels' => __('Create shipments and download labels', 'zipasgo-woocommerce-shipping'),
+            'create'        => __('Create shipment', 'zipasgo-woocommerce-shipping'),
+            'labels'        => __('Download labels', 'zipasgo-woocommerce-shipping'),
+            'track'         => __('Update tracking', 'zipasgo-woocommerce-shipping'),
         );
     }
 

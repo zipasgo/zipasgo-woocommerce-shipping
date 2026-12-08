@@ -69,7 +69,101 @@ class ZIPASGO_WC_Shipping_Method extends WC_Shipping_Method
                 'default'     => __('Shipping', 'zipasgo-woocommerce-shipping'),
                 'desc_tip'    => true,
             ),
+            'class_rule' => array(
+                'title'       => __('Shipping classes', 'zipasgo-woocommerce-shipping'),
+                'type'        => 'select',
+                'default'     => 'any',
+                'options'     => array(
+                    'any'      => __('Show for all products', 'zipasgo-woocommerce-shipping'),
+                    'all'      => __('Show only if every product has one of the classes below', 'zipasgo-woocommerce-shipping'),
+                    'some'     => __('Show if at least one product has one of the classes below', 'zipasgo-woocommerce-shipping'),
+                    'excluded' => __('Hide if any product has one of the classes below', 'zipasgo-woocommerce-shipping'),
+                ),
+                'description' => __('Products are checked by their shipping class (variations use their own class, or the parent product\'s).', 'zipasgo-woocommerce-shipping'),
+                'desc_tip'    => true,
+            ),
+            'shipping_classes' => array(
+                'title'             => __('Classes', 'zipasgo-woocommerce-shipping'),
+                'type'              => 'multiselect',
+                'class'             => 'wc-enhanced-select',
+                'default'           => array(),
+                'options'           => $this->shipping_class_options(),
+                'description'       => __('Used by the Shipping classes rule above.', 'zipasgo-woocommerce-shipping'),
+                'desc_tip'          => true,
+                'custom_attributes' => array(
+                    'data-placeholder' => __('Choose shipping classes', 'zipasgo-woocommerce-shipping'),
+                ),
+            ),
         );
+    }
+
+    /**
+     * Shipping classes for the settings field, plus "No shipping class".
+     *
+     * @return array<string, string>
+     */
+    protected function shipping_class_options(): array
+    {
+        $options = array();
+        if (function_exists('WC') && WC()->shipping()) {
+            foreach (WC()->shipping()->get_shipping_classes() as $class) {
+                if (is_object($class) && isset($class->term_id, $class->name)) {
+                    $options[(string) $class->term_id] = (string) $class->name;
+                }
+            }
+        }
+        $options['0'] = __('No shipping class', 'zipasgo-woocommerce-shipping');
+
+        return $options;
+    }
+
+    /**
+     * Hides the method when the cart does not meet the Shipping classes rule.
+     *
+     * @param array $package WooCommerce package data.
+     */
+    public function is_available($package)
+    {
+        if (! $this->matches_shipping_classes(is_array($package) ? $package : array())) {
+            return false;
+        }
+
+        return parent::is_available($package);
+    }
+
+    /**
+     * @param array<string, mixed> $package
+     */
+    protected function matches_shipping_classes(array $package): bool
+    {
+        $rule = (string) $this->get_option('class_rule', 'any');
+        $selected = array_map('strval', (array) $this->get_option('shipping_classes', array()));
+        if ($rule === 'any' || ! in_array($rule, array('all', 'some', 'excluded'), true) || $selected === array()) {
+            return true;
+        }
+
+        $matched = 0;
+        $total = 0;
+        $contents = isset($package['contents']) && is_array($package['contents']) ? $package['contents'] : array();
+        foreach ($contents as $line) {
+            $product = is_array($line) && isset($line['data']) ? $line['data'] : null;
+            if (! $product instanceof WC_Product || ! $product->needs_shipping()) {
+                continue;
+            }
+            $total++;
+            if (in_array((string) (int) $product->get_shipping_class_id(), $selected, true)) {
+                $matched++;
+            }
+        }
+
+        if ($rule === 'excluded') {
+            return $matched === 0;
+        }
+        if ($rule === 'all') {
+            return $total > 0 && $matched === $total;
+        }
+
+        return $matched > 0;
     }
 
     /**
