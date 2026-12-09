@@ -403,7 +403,9 @@ class ZIPASGO_WC_Service_Provider implements ZIPASGO_WC_Service_Provider_Interfa
 
         return array(
             'option'                          => 1,
-            'cod_amount'                      => 0,
+            // Cash on delivery: with an amount, ZipasGo offers only services that can collect it, priced with
+            // their COD fee, and answers with an error when the country has no COD.
+            'cod_amount'                      => isset($package['cod_amount']) ? round(max(0.0, (float) $package['cod_amount']), 2) : 0,
             'service_code_first_mile'         => null,
             'service_location_code_first_mile'=> null,
             // Insurance: with use_liability ZipasGo picks the cover tier for the declared value and prices it in.

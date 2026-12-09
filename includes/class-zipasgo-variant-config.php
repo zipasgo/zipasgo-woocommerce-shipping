@@ -97,7 +97,7 @@ class ZIPASGO_WC_Variant_Config
      */
     public static function supports_cash_on_delivery(): bool
     {
-        return false;
+        return true;
     }
 
     /**
@@ -174,6 +174,19 @@ class ZIPASGO_WC_Variant_Config
           ),
           6 => 
           array (
+            'key' => 'cod_fee',
+            'title' => 'Cash On Delivery Fee',
+            'type' => 'select',
+            'default' => 'customer',
+            'options' => 
+            array (
+              'customer' => 'The customer pays it, as a fee at checkout',
+              'shop' => 'The shop pays it',
+            ),
+            'description' => 'Cash on delivery is offered only with the services ZipasGo can collect cash for, at the address and order total. ZipasGo charges extra for it, for example 1 EUR. Switch on the WooCommerce "Cash on delivery" payment method to offer it.',
+          ),
+          7 => 
+          array (
             'key' => 'tracking_interval',
             'title' => 'Tracking Interval (hours)',
             'type' => 'number',
@@ -186,7 +199,7 @@ class ZIPASGO_WC_Variant_Config
               'max' => '24',
             ),
           ),
-          7 => 
+          8 => 
           array (
             'key' => 'complete_on_delivery',
             'title' => 'Complete On Delivery',
@@ -195,7 +208,7 @@ class ZIPASGO_WC_Variant_Config
             'label' => 'Mark processing orders as Completed when every package is delivered.',
             'description' => '',
           ),
-          8 => 
+          9 => 
           array (
             'key' => 'debug',
             'title' => 'Debug Logging',
@@ -204,7 +217,7 @@ class ZIPASGO_WC_Variant_Config
             'label' => 'Log every API request and response to WooCommerce logs.',
             'description' => 'For troubleshooting only. Errors are always logged. Names, emails, phone numbers and street addresses are masked. Log source: zipasgo-shipping',
           ),
-          9 => 
+          10 => 
           array (
             'key' => 'auto_update',
             'title' => 'Automatic Updates',
@@ -250,6 +263,14 @@ class ZIPASGO_WC_Variant_Config
                 'title' => __('Insurance', 'zipasgo-woocommerce-shipping'),
                 'label' => __('Insure each parcel up to the value of the goods.', 'zipasgo-woocommerce-shipping'),
                 'description' => __('ZipasGo picks the cover tier that fits the value (for example up to 500 EUR) and adds its price to the offer, so checkout prices include it. Cover up to 50-200 EUR, depending on the service, is free and always applies.', 'zipasgo-woocommerce-shipping'),
+            ),
+            'cod_fee' => array(
+                'title' => __('Cash On Delivery Fee', 'zipasgo-woocommerce-shipping'),
+                'description' => __('Cash on delivery is offered only with the services ZipasGo can collect cash for, at the address and order total. ZipasGo charges extra for it, for example 1 EUR. Switch on the WooCommerce "Cash on delivery" payment method to offer it.', 'zipasgo-woocommerce-shipping'),
+                'options' => array(
+                    'customer' => __('The customer pays it, as a fee at checkout', 'zipasgo-woocommerce-shipping'),
+                    'shop' => __('The shop pays it', 'zipasgo-woocommerce-shipping'),
+                ),
             ),
             'tracking_interval' => array(
                 'title' => __('Tracking Interval (hours)', 'zipasgo-woocommerce-shipping'),

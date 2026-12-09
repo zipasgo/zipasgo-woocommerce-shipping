@@ -194,11 +194,13 @@ class ZIPASGO_WC_Shipments
             return null;
         }
 
-        $net = (float) $item->get_total();
+        // The COD fee the customer paid is part of what they paid for delivery.
+        $cod_fee = ZIPASGO_WC_Variant_Config::supports_cash_on_delivery() ? ZIPASGO_WC_Cash_On_Delivery::order_fee($order) : array('net' => 0.0, 'tax' => 0.0);
+        $net = (float) $item->get_total() + $cod_fee['net'];
 
         return array(
             'net'      => $net,
-            'gross'    => $net + (float) $item->get_total_tax(),
+            'gross'    => $net + (float) $item->get_total_tax() + $cod_fee['tax'],
             'currency' => $order->get_currency(),
         );
     }
@@ -369,7 +371,9 @@ class ZIPASGO_WC_Shipments
      */
     public static function service_offers($order, bool $fresh = false): array
     {
-        $cache_key = ZIPASGO_WC_Variant_Config::slug() . '_order_offers_' . $order->get_id();
+        // COD orders get other offers (only services that collect cash, with their fee).
+        $cache_key = ZIPASGO_WC_Variant_Config::slug() . '_order_offers_' . $order->get_id()
+            . (ZIPASGO_WC_Cash_On_Delivery::is_cod_order($order) ? '_cod_' . md5((string) ZIPASGO_WC_Cash_On_Delivery::order_amount($order)) : '');
         if (! $fresh) {
             $cached = get_transient($cache_key);
             if (is_array($cached)) {
@@ -1394,14 +1398,15 @@ class ZIPASGO_WC_Shipments
     }
 
     /**
-     * Hides cash on delivery at checkout while this carrier's rate is chosen (carriers without COD only).
+     * Hides cash on delivery at checkout while a rate of this carrier that cannot collect cash is chosen
+     * (every rate, for carriers without COD).
      *
      * @param array<string, WC_Payment_Gateway> $gateways
      * @return array<string, WC_Payment_Gateway>
      */
     public static function filter_payment_gateways($gateways)
     {
-        if (ZIPASGO_WC_Variant_Config::supports_cash_on_delivery() || ! is_array($gateways) || ! isset($gateways['cod'])) {
+        if (! is_array($gateways) || ! isset($gateways['cod'])) {
             return $gateways;
         }
 
@@ -1410,6 +1415,15 @@ class ZIPASGO_WC_Shipments
         }
 
         if (! function_exists('WC') || ! WC()->session) {
+            return $gateways;
+        }
+
+        // With COD support, only services the carrier can collect cash for keep it (marked on the rate).
+        if (ZIPASGO_WC_Variant_Config::supports_cash_on_delivery()) {
+            if (! ZIPASGO_WC_Cash_On_Delivery::chosen_rates_allow_cod()) {
+                unset($gateways['cod']);
+            }
+
             return $gateways;
         }
 
@@ -1621,6 +1635,11 @@ class ZIPASGO_WC_Shipments
         }
         if ($insured === 'yes' || $insured === 'no') {
             $package['use_liability'] = $insured === 'yes';
+        }
+
+        // Cash on delivery: the courier collects the order total.
+        if (ZIPASGO_WC_Cash_On_Delivery::is_cod_order($order)) {
+            $package['cod_amount'] = ZIPASGO_WC_Cash_On_Delivery::order_amount($order);
         }
 
         return $package;

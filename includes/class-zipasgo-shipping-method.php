@@ -199,6 +199,11 @@ class ZIPASGO_WC_Shipping_Method extends WC_Shipping_Method
                 : '';
 
             $hide_unruled = $this->has_configured_rules($service_rules);
+            // Services that can collect cash for this cart (empty when the COD payment method is off).
+            $cod_offers = ZIPASGO_WC_Variant_Config::supports_cash_on_delivery()
+                ? ZIPASGO_WC_Cash_On_Delivery::checkout_offers($this->get_service_provider(), $package, $carrier_settings, $offers)
+                : array();
+            $check_cod = ZIPASGO_WC_Variant_Config::supports_cash_on_delivery() && ZIPASGO_WC_Cash_On_Delivery::gateway_enabled();
             $used_rate_ids = array();
             foreach ($this->one_offer_per_service_code($offers) as $index => $offer) {
                 $label = isset($offer['label']) ? (string) $offer['label'] : '';
@@ -266,6 +271,15 @@ class ZIPASGO_WC_Shipping_Method extends WC_Shipping_Method
                 if (! empty($offer['insurance']['name'])) {
                     $rate['meta_data']['carrier_insurance'] = (string) $offer['insurance']['name'];
                     $rate['meta_data']['carrier_insurance_price'] = (float) ($offer['insurance']['price'] ?? 0);
+                }
+
+                // Whether cash on delivery can be paid with this service, and the carrier's extra charge for it.
+                if ($check_cod) {
+                    $cod = $cod_offers[strtolower($service_code)] ?? null;
+                    $rate['meta_data'][ZIPASGO_WC_Cash_On_Delivery::RATE_COD] = $cod !== null ? 'yes' : 'no';
+                    if ($cod !== null) {
+                        $rate['meta_data'][ZIPASGO_WC_Cash_On_Delivery::RATE_COD_FEE] = round(max(0.0, $cod['cost'] - $base_cost), 2);
+                    }
                 }
 
                 $this->add_rate($rate);

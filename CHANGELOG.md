@@ -2,6 +2,12 @@
 
 Each release's notes are taken from its section below. Add the new version's section here before tagging a release.
 
+## 1.0.4
+
+- Cash on delivery: the WooCommerce Cash on delivery payment method is offered with the ZipasGo services that can collect the order total at the customer's address, as ZipasGo reports them. Shipments of these orders are created with the order total as the amount to collect.
+- New setting **Cash On Delivery Fee**: the customer pays ZipasGo's COD fee as a fee line at checkout (default), or the shop pays it.
+- For orders paid by cash on delivery, **Change service** lists only services that can collect it.
+
 ## 1.0.3
 
 - Maintenance release: the plugin works as in 1.0.2. Releases are now published by the ZipasGo release app.

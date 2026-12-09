@@ -5,6 +5,7 @@ Live ZipasGo shipping prices at your WooCommerce checkout. Shipments are created
 **What the plugin does**
 
 - Shows ZipasGo services at checkout with live prices and your own price rules.
+- Offers cash on delivery with the services that can collect it, with ZipasGo's COD fee.
 - Creates the ZipasGo shipment when an order becomes Processing or Completed, or when you click a button.
 - Downloads labels, for one order or many at once as one PDF.
 - Refreshes tracking and shows it to you and to your customers.
@@ -113,6 +114,7 @@ If a shipment outside the EU has products without any HS code, the order gets a 
 - **Insurance**: insure each parcel up to the value of the goods. ZipasGo picks the cover level and adds its cost to the shipping price shown at checkout. Basic cover of 50 to 200 EUR, depending on the service, is always included for free.
   - The shipment is insured only if the price the customer paid included insurance, even if you change this setting later.
   - If ZipasGo cannot insure a parcel, checkout shows prices without insurance.
+- **Cash On Delivery Fee**: who pays ZipasGo's extra charge for cash on delivery: the customer, as a fee at checkout (the default), or the shop. See [Cash on delivery](#cash-on-delivery).
 - **Tracking Interval (hours)**: how often tracking is refreshed, from 1 to 24 hours.
 - **Complete On Delivery**: mark orders as Completed when every parcel has been delivered.
 - **Debug Logging**: failed API requests are always written to **WooCommerce > Status > Logs** (source `zipasgo-shipping`). Turn this on to log every request and response as well, for troubleshooting.
@@ -126,7 +128,19 @@ If a shipment outside the EU has products without any HS code, the order gets a 
 
 Once the customer has entered a country and postcode, the enabled ZipasGo services are shown with your prices. The same address is not looked up again for 10 minutes.
 
-ZipasGo does not offer cash on delivery. The cash on delivery payment method is hidden while a ZipasGo option is selected.
+### Cash on delivery
+
+To offer it, switch on the WooCommerce **Cash on delivery** payment method (**WooCommerce > Settings > Payments**).
+
+Not every ZipasGo service can collect cash, and each has its own limits. The plugin asks ZipasGo which services can collect the order total at the customer's address:
+
+- **Cash on delivery** is shown as a payment method only while the customer has chosen one of those services. With any other ZipasGo service it is hidden.
+- In some countries, for example Germany, no service collects cash, so it is never shown there.
+- ZipasGo charges extra for cash on delivery, for example 1 EUR. With **Cash On Delivery Fee** set to the customer (the default), checkout adds a **Cash on delivery fee** line with that amount when the customer picks cash on delivery. Set it to the shop to pay the fee yourself; the customer then pays only the shipping price.
+- The shipment is created with the order total as the amount the courier collects. The ZipasGo box shows that amount.
+- The margin in the ZipasGo box counts the COD fee: what ZipasGo charges includes it, and what the customer paid includes the fee line.
+
+Asking ZipasGo about cash on delivery takes one more request per address and cart, remembered for 10 minutes. It is skipped while the Cash on delivery payment method is off.
 
 ### Creating shipments
 
@@ -148,6 +162,8 @@ Until the shipment is created, you can send an order with a different ZipasGo se
 The shipment is then created with the new service, whether you create it by hand or it is created automatically. The order gets a note about the change, and the box shows which service the customer chose.
 
 The shipping line on the order, and the price the customer paid, do not change. The margin is worked out from what ZipasGo charges for the new service. To go back, choose the customer's service again.
+
+For an order paid by cash on delivery, only the services that can collect it are listed, and their prices include the COD fee.
 
 Once a shipment exists, its service can no longer be changed.
 
@@ -230,6 +246,12 @@ Marking it stops tracking and deletes its label. The box keeps the cancelled shi
 **A shipment was not created**
 
 The order note and the ZipasGo box show ZipasGo's reason. Common causes are a missing **Sender Phone** and an incomplete customer address or phone number. Fix it and click **Create shipment**.
+
+**Cash on delivery is not offered**
+
+- Check that the WooCommerce **Cash on delivery** payment method is on.
+- Choose another service at checkout: cash on delivery is shown only with services that can collect it for that address and amount.
+- The order total may be above what the service can collect.
 
 **A label does not download**
 

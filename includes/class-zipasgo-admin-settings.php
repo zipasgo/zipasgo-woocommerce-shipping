@@ -203,6 +203,10 @@ class ZIPASGO_WC_Admin_Settings
             return $value;
         }
 
+        if ($option['type'] === 'zipasgo_wc_select' && isset($option['options']) && is_array($option['options'])) {
+            return array_key_exists((string) $value, $option['options']) ? (string) $value : (string) ($option['default'] ?? '');
+        }
+
         if ($option['type'] === 'zipasgo_wc_checkbox') {
             return in_array($raw_value, array('yes', '1', 1, true, 'on'), true) ? 'yes' : 'no';
         }

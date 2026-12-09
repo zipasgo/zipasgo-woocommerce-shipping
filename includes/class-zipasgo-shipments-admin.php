@@ -172,6 +172,11 @@ class ZIPASGO_WC_Shipments_Admin
             }
             $out .= '</dd>';
         }
+        if (ZIPASGO_WC_Cash_On_Delivery::is_cod_order($order)) {
+            $out .= '<dt>' . esc_html__('Cash on delivery', 'zipasgo-woocommerce-shipping') . '</dt><dd>'
+                . esc_html(ZIPASGO_WC_Shipments::format_money(ZIPASGO_WC_Cash_On_Delivery::order_amount($order), $order->get_currency()))
+                . '<br><span class="carrier-ship-muted">' . esc_html__('Collected by the courier', 'zipasgo-woocommerce-shipping') . '</span></dd>';
+        }
 
         $cancelled_html = self::cancelled_shipments_html($order);
 
@@ -310,7 +315,11 @@ class ZIPASGO_WC_Shipments_Admin
             /* translators: %s: carrier name */
             __('Prices are what %s charges for this order. The shipping price the customer paid does not change.', 'zipasgo-woocommerce-shipping'),
             ZIPASGO_WC_Variant_Config::carrier_name()
-        )) . '</p>';
+        ));
+        if (ZIPASGO_WC_Cash_On_Delivery::is_cod_order($order)) {
+            $out .= ' ' . esc_html__('The order is paid by cash on delivery, so only services that can collect it are listed, with their COD fee included.', 'zipasgo-woocommerce-shipping');
+        }
+        $out .= '</p>';
         $out .= '<p class="carrier-ship-actions"><button type="button" class="button button-primary" data-op="set_service">' . esc_html__('Use this service', 'zipasgo-woocommerce-shipping') . '</button>'
             . '<button type="button" class="button" data-op="box">' . esc_html__('Cancel', 'zipasgo-woocommerce-shipping') . '</button></p>';
 
@@ -995,6 +1004,8 @@ class ZIPASGO_WC_Shipments_Admin
             ZIPASGO_WC_Shipments::ITEM_SHIPMENT_SERVICE_CODE,
             ZIPASGO_WC_Shipments::ITEM_SHIPMENT_SERVICE_NAME,
             ZIPASGO_WC_Shipments::ITEM_SHIPMENT_USE_LIABILITY,
+            'carrier_cod',
+            'carrier_cod_fee',
         ));
     }
 
