@@ -187,6 +187,15 @@ class ZIPASGO_WC_Variant_Config
           ),
           7 => 
           array (
+            'key' => 'terminals',
+            'title' => 'Parcel Machines',
+            'type' => 'checkbox',
+            'default' => 'no',
+            'label' => 'Let customers choose a parcel machine on a map at checkout.',
+            'description' => 'For services that deliver to parcel machines (InPost, Omniva, LP Express, Venipak). The customer must choose one before ordering. ZipasGo has not yet confirmed how a shipment names the parcel machine, so these orders are not sent to ZipasGo: create their shipments in your ZipasGo account.',
+          ),
+          8 => 
+          array (
             'key' => 'tracking_interval',
             'title' => 'Tracking Interval (hours)',
             'type' => 'number',
@@ -199,7 +208,7 @@ class ZIPASGO_WC_Variant_Config
               'max' => '24',
             ),
           ),
-          8 => 
+          9 => 
           array (
             'key' => 'complete_on_delivery',
             'title' => 'Complete On Delivery',
@@ -208,7 +217,7 @@ class ZIPASGO_WC_Variant_Config
             'label' => 'Mark processing orders as Completed when every package is delivered.',
             'description' => '',
           ),
-          9 => 
+          10 => 
           array (
             'key' => 'debug',
             'title' => 'Debug Logging',
@@ -217,7 +226,7 @@ class ZIPASGO_WC_Variant_Config
             'label' => 'Log every API request and response to WooCommerce logs.',
             'description' => 'For troubleshooting only. Errors are always logged. Names, emails, phone numbers and street addresses are masked. Log source: zipasgo-shipping',
           ),
-          10 => 
+          11 => 
           array (
             'key' => 'auto_update',
             'title' => 'Automatic Updates',
@@ -271,6 +280,11 @@ class ZIPASGO_WC_Variant_Config
                     'customer' => __('The customer pays it, as a fee at checkout', 'zipasgo-woocommerce-shipping'),
                     'shop' => __('The shop pays it', 'zipasgo-woocommerce-shipping'),
                 ),
+            ),
+            'terminals' => array(
+                'title' => __('Parcel Machines', 'zipasgo-woocommerce-shipping'),
+                'label' => __('Let customers choose a parcel machine on a map at checkout.', 'zipasgo-woocommerce-shipping'),
+                'description' => __('For services that deliver to parcel machines (InPost, Omniva, LP Express, Venipak). The customer must choose one before ordering. ZipasGo has not yet confirmed how a shipment names the parcel machine, so these orders are not sent to ZipasGo: create their shipments in your ZipasGo account.', 'zipasgo-woocommerce-shipping'),
             ),
             'tracking_interval' => array(
                 'title' => __('Tracking Interval (hours)', 'zipasgo-woocommerce-shipping'),

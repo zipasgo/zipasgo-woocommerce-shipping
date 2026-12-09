@@ -15,6 +15,7 @@ class ZIPASGO_WC_Shipments
     public const META_LABEL_FILES = '_zipasgo_wc_label_files';
     public const META_ERROR = '_zipasgo_wc_shipment_error';
     public const META_COD_SKIPPED = '_zipasgo_wc_cod_skipped';
+    public const META_TERMINAL_SKIPPED = '_zipasgo_wc_terminal_skipped';
     public const META_EVENTS = '_zipasgo_wc_tracking_events';
     public const META_TRACKING_STATUS = '_zipasgo_wc_tracking_status';
     public const META_TRACKING_CHECKED = '_zipasgo_wc_tracking_checked';
@@ -771,6 +772,26 @@ class ZIPASGO_WC_Shipments
         $provider = self::provider();
         if (! $provider) {
             return self::result(false, __('The carrier service provider is not available.', 'zipasgo-woocommerce-shipping'));
+        }
+
+        // Parcel machine orders wait until the carrier's API can be told which machine to deliver to.
+        $terminal = ZIPASGO_WC_Terminals::for_order($order);
+        if ($terminal !== null && (! method_exists($provider, 'shipment_terminal_payload') || $provider->shipment_terminal_payload($terminal) === array())) {
+            $message = sprintf(
+                /* translators: 1: carrier name, 2: parcel machine name and address, 3: carrier name */
+                __('%1$s shipment was not created: the customer chose parcel machine %2$s, and this plugin cannot yet tell %3$s which parcel machine to deliver to. Create this shipment in your %3$s account.', 'zipasgo-woocommerce-shipping'),
+                $carrier_name,
+                ZIPASGO_WC_Terminals::format($terminal),
+                $carrier_name
+            );
+            if ((string) $order->get_meta(self::META_TERMINAL_SKIPPED, true) === '') {
+                $order->add_order_note($message);
+                $order->update_meta_data(self::META_TERMINAL_SKIPPED, 'yes');
+                $order->update_meta_data(self::META_ERROR, array('message' => $message, 'time' => time()));
+                $order->save();
+            }
+
+            return self::result(false, $message);
         }
 
         $settings = ZIPASGO_WC_Variant_Config::carrier_settings();
@@ -1640,6 +1661,12 @@ class ZIPASGO_WC_Shipments
         // Cash on delivery: the courier collects the order total.
         if (ZIPASGO_WC_Cash_On_Delivery::is_cod_order($order)) {
             $package['cod_amount'] = ZIPASGO_WC_Cash_On_Delivery::order_amount($order);
+        }
+
+        // Delivery to the parcel machine the customer chose.
+        $terminal = ZIPASGO_WC_Terminals::for_order($order);
+        if ($terminal !== null) {
+            $package['terminal'] = $terminal;
         }
 
         return $package;

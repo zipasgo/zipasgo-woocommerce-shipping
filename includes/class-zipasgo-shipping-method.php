@@ -273,6 +273,14 @@ class ZIPASGO_WC_Shipping_Method extends WC_Shipping_Method
                     $rate['meta_data']['carrier_insurance_price'] = (float) ($offer['insurance']['price'] ?? 0);
                 }
 
+                // Delivery to a parcel machine: the list the customer picks from at checkout.
+                if (class_exists('ZIPASGO_WC_Terminals')) {
+                    $terminal_set = ZIPASGO_WC_Terminals::set_for_service($service_code, $service_name);
+                    if ($terminal_set !== '') {
+                        $rate['meta_data'][ZIPASGO_WC_Terminals::RATE_META] = $terminal_set;
+                    }
+                }
+
                 // Whether cash on delivery can be paid with this service, and the carrier's extra charge for it.
                 if ($check_cod) {
                     $cod = $cod_offers[strtolower($service_code)] ?? null;

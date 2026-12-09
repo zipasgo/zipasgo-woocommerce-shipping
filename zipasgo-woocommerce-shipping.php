@@ -2,7 +2,7 @@
 /**
  * Plugin Name: ZipasGo WooCommerce Shipping
  * Description: Dynamic WooCommerce shipping rates powered by ZipasGo API offers.
- * Version: 1.0.4
+ * Version: 1.0.5
  * Author: ZipasGo
  * Requires Plugins: woocommerce
  * Requires at least: 6.0
@@ -63,12 +63,17 @@ ZIPASGO_WC_Shipments::init();
 require_once $zipasgo_wc_shipping_path . 'includes/class-zipasgo-cash-on-delivery.php';
 ZIPASGO_WC_Cash_On_Delivery::init();
 
+// Parcel machines: the customer picks one on a map at checkout.
+require_once $zipasgo_wc_shipping_path . 'includes/class-zipasgo-terminals.php';
+ZIPASGO_WC_Terminals::init();
+
 if (is_admin()) {
     require_once $zipasgo_wc_shipping_path . 'includes/class-zipasgo-shipments-admin.php';
     ZIPASGO_WC_Shipments_Admin::init();
 }
 
 register_deactivation_hook(__FILE__, array('ZIPASGO_WC_Shipments', 'unschedule'));
+register_deactivation_hook(__FILE__, array('ZIPASGO_WC_Terminals', 'unschedule'));
 
 /**
  * Updates from the public GitHub repository named in the Update URI header.

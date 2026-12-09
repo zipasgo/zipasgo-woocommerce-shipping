@@ -41,6 +41,7 @@ class ZIPASGO_WC_Admin_Settings
             add_action('woocommerce_admin_field_zipasgo_wc_select', array('ZIPASGO_WC_Form_Components', 'render_select'));
             add_action('woocommerce_admin_field_zipasgo_wc_service_rules', array($this, 'render_service_rules_field'));
             add_action('woocommerce_admin_field_zipasgo_wc_credentials_test', array($this, 'render_credentials_test_field'));
+            add_action('woocommerce_admin_field_zipasgo_wc_terminals_status', array('ZIPASGO_WC_Terminals', 'render_status_field'));
             add_filter(
                 'woocommerce_admin_settings_sanitize_option_' . ZIPASGO_WC_Variant_Config::option_key('service_rules'),
                 array($this, 'sanitize_service_rules_option'),
@@ -89,6 +90,14 @@ class ZIPASGO_WC_Admin_Settings
             }
 
             $settings[] = $field;
+
+            // What has been downloaded for the parcel machine picker, under its setting.
+            if (($field['id'] ?? '') === ZIPASGO_WC_Variant_Config::option_key('terminals') && class_exists('ZIPASGO_WC_Terminals') && ZIPASGO_WC_Terminals::supported()) {
+                $settings[] = array(
+                    'type' => 'zipasgo_wc_terminals_status',
+                    'id'   => ZIPASGO_WC_Variant_Config::option_key('terminals_status'),
+                );
+            }
         }
 
         $settings[] = array(

@@ -172,6 +172,12 @@ class ZIPASGO_WC_Shipments_Admin
             }
             $out .= '</dd>';
         }
+        $terminal = ZIPASGO_WC_Terminals::for_order($order);
+        if ($terminal !== null) {
+            $out .= '<dt>' . esc_html__('Parcel machine', 'zipasgo-woocommerce-shipping') . '</dt><dd>' . esc_html(ZIPASGO_WC_Terminals::format($terminal))
+                /* translators: %s: parcel machine ID */
+                . '<br><span class="carrier-ship-muted">' . esc_html(sprintf(__('ID: %s', 'zipasgo-woocommerce-shipping'), (string) $terminal['id'])) . '</span></dd>';
+        }
         if (ZIPASGO_WC_Cash_On_Delivery::is_cod_order($order)) {
             $out .= '<dt>' . esc_html__('Cash on delivery', 'zipasgo-woocommerce-shipping') . '</dt><dd>'
                 . esc_html(ZIPASGO_WC_Shipments::format_money(ZIPASGO_WC_Cash_On_Delivery::order_amount($order), $order->get_currency()))
@@ -1006,6 +1012,8 @@ class ZIPASGO_WC_Shipments_Admin
             ZIPASGO_WC_Shipments::ITEM_SHIPMENT_USE_LIABILITY,
             'carrier_cod',
             'carrier_cod_fee',
+            ZIPASGO_WC_Terminals::RATE_META,
+            ZIPASGO_WC_Terminals::ITEM_ID,
         ));
     }
 
@@ -1018,6 +1026,9 @@ class ZIPASGO_WC_Shipments_Admin
     {
         if (isset($meta->key) && $meta->key === 'carrier_service_code' && ZIPASGO_WC_Shipments::is_own_item($item)) {
             return __('Service code', 'zipasgo-woocommerce-shipping');
+        }
+        if (isset($meta->key) && $meta->key === ZIPASGO_WC_Terminals::ITEM_TERMINAL && ZIPASGO_WC_Shipments::is_own_item($item)) {
+            return __('Parcel machine', 'zipasgo-woocommerce-shipping');
         }
 
         return (string) $display_key;

@@ -268,6 +268,88 @@ class ZIPASGO_WC_Service_Provider implements ZIPASGO_WC_Service_Provider_Interfa
     }
 
     /**
+     * Services that deliver to another service's parcel machines, by service code. A service whose own name has
+     * terminals (e.g. "Inpost Locker") needs no entry. Not confirmed by ZipasGo: see shipment_terminal_payload().
+     */
+    private const TERMINAL_SERVICES = array(
+        'S17' => 'Inpost Locker',
+    );
+
+    /**
+     * Name of the terminal list (as /terminals calls it) that a service delivers to; '' when none is mapped.
+     * Whether that list has terminals is known only after they are downloaded.
+     */
+    public function terminal_service(string $service_code, string $service_name): string
+    {
+        $code = strtoupper(trim($service_code));
+        $mapped = self::TERMINAL_SERVICES[$code] ?? trim($service_name);
+
+        return (string) apply_filters(ZIPASGO_WC_Variant_Config::hook('terminal_service'), $mapped, $service_code, $service_name);
+    }
+
+    /**
+     * One page of a service's parcel machines. ZipasGo filters only by service name (no country or distance
+     * filter) and returns at most 1000 per page, without a total.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function get_terminals(string $service_name, int $page, int $per_page, array $settings): array
+    {
+        $response = $this->request(
+            'GET',
+            '/api/public/v1/terminals?' . http_build_query(array(
+                'service_name' => $service_name,
+                'page'         => max(1, $page),
+                'itemsPerPage' => max(1, min(1000, $per_page)),
+            )),
+            $settings
+        );
+
+        $terminals = array();
+        foreach ((isset($response['items']) && is_array($response['items']) ? $response['items'] : array()) as $item) {
+            if (! is_array($item) || ! isset($item['id'], $item['latitude'], $item['longitude']) || ! is_numeric($item['latitude']) || ! is_numeric($item['longitude'])) {
+                continue;
+            }
+            if (isset($item['status']) && (int) $item['status'] !== 1) {
+                continue;
+            }
+            if (isset($item['service_name']) && strcasecmp((string) $item['service_name'], $service_name) !== 0) {
+                continue;
+            }
+
+            $terminals[] = array(
+                'id'          => (int) $item['id'],
+                'name'        => trim((string) ($item['name'] ?? '')),
+                'description' => trim((string) ($item['description'] ?? '')),
+                'country'     => strtoupper(trim((string) ($item['country_code'] ?? ''))),
+                'city'        => trim((string) ($item['city'] ?? '')),
+                'postcode'    => trim((string) ($item['postal_code'] ?? '')),
+                'address'     => trim((string) ($item['address'] ?? '')),
+                'lat'         => (float) $item['latitude'],
+                'lng'         => (float) $item['longitude'],
+            );
+        }
+
+        return $terminals;
+    }
+
+    /**
+     * Fields that tell ZipasGo which parcel machine a shipment goes to.
+     *
+     * ZipasGo has not said how a shipment names a parcel machine: no field tried so far changed the offer or the
+     * shipment (2026-12-09). Until it is known this returns nothing and shipments to parcel machines are refused,
+     * so no parcel goes to the customer's door by mistake. Once confirmed, return the field here, for example
+     * array('service_location_code' => (string) $terminal['id']), or use the {slug}_wc_terminal_payload filter.
+     *
+     * @param array<string, mixed> $terminal Parcel machine stored on the order: id, name, address, city, postcode, country.
+     * @return array<string, mixed>
+     */
+    public function shipment_terminal_payload(array $terminal): array
+    {
+        return (array) apply_filters(ZIPASGO_WC_Variant_Config::hook('terminal_payload'), array(), $terminal);
+    }
+
+    /**
      * @param string $package_number Carrier package number.
      * @param array $settings Carrier settings.
      * @return array<int, array<string, mixed>>
@@ -446,6 +528,19 @@ class ZIPASGO_WC_Service_Provider implements ZIPASGO_WC_Service_Provider_Interfa
 
         if ($payload['service_code'] === '') {
             throw new RuntimeException(__('The order has no ZipasGo service code, so no shipment can be created. Choose a ZipasGo shipping method on the order.', 'zipasgo-woocommerce-shipping'));
+        }
+
+        // Delivery to a parcel machine: refuse rather than book a door delivery the customer did not choose.
+        if (! empty($package['terminal']) && is_array($package['terminal'])) {
+            $terminal_fields = $this->shipment_terminal_payload($package['terminal']);
+            if ($terminal_fields === array()) {
+                throw new RuntimeException(sprintf(
+                    /* translators: %s: parcel machine name and address */
+                    __('the customer chose parcel machine %s, and this plugin cannot send parcel machines to ZipasGo yet. Create this shipment in your ZipasGo account', 'zipasgo-woocommerce-shipping'),
+                    ZIPASGO_WC_Terminals::format($package['terminal'])
+                ));
+            }
+            $payload = array_merge($payload, $terminal_fields);
         }
 
         return $payload;
@@ -981,7 +1076,11 @@ class ZIPASGO_WC_Service_Provider implements ZIPASGO_WC_Service_Provider_Interfa
             return;
         }
 
-        if (isset($response_data['body']) && is_string($response_data['body'])) {
+        // Large bodies (label PDFs, terminal lists) are summarised: masking them would decode megabytes just to
+        // keep their first 4000 characters.
+        if (isset($response_data['body']) && is_string($response_data['body']) && strlen($response_data['body']) > 100000) {
+            $response_data['body'] = sprintf('(%d bytes, not logged)', strlen($response_data['body']));
+        } elseif (isset($response_data['body']) && is_string($response_data['body'])) {
             $response_data['body'] = $this->mask_json($response_data['body']);
         }
 

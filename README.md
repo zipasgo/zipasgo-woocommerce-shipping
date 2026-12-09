@@ -6,6 +6,7 @@ Live ZipasGo shipping prices at your WooCommerce checkout. Shipments are created
 
 - Shows ZipasGo services at checkout with live prices and your own price rules.
 - Offers cash on delivery with the services that can collect it, with ZipasGo's COD fee.
+- Lets customers choose a parcel machine on a map (InPost, Omniva, LP Express, Venipak).
 - Creates the ZipasGo shipment when an order becomes Processing or Completed, or when you click a button.
 - Downloads labels, for one order or many at once as one PDF.
 - Refreshes tracking and shows it to you and to your customers.
@@ -115,6 +116,7 @@ If a shipment outside the EU has products without any HS code, the order gets a 
   - The shipment is insured only if the price the customer paid included insurance, even if you change this setting later.
   - If ZipasGo cannot insure a parcel, checkout shows prices without insurance.
 - **Cash On Delivery Fee**: who pays ZipasGo's extra charge for cash on delivery: the customer, as a fee at checkout (the default), or the shop. See [Cash on delivery](#cash-on-delivery).
+- **Parcel Machines**: let customers choose a parcel machine on a map at checkout (off by default). See [Parcel machines](#parcel-machines).
 - **Tracking Interval (hours)**: how often tracking is refreshed, from 1 to 24 hours.
 - **Complete On Delivery**: mark orders as Completed when every parcel has been delivered.
 - **Debug Logging**: failed API requests are always written to **WooCommerce > Status > Logs** (source `zipasgo-shipping`). Turn this on to log every request and response as well, for troubleshooting.
@@ -141,6 +143,25 @@ Not every ZipasGo service can collect cash, and each has its own limits. The plu
 - The margin in the ZipasGo box counts the COD fee: what ZipasGo charges includes it, and what the customer paid includes the fee line.
 
 Asking ZipasGo about cash on delivery takes one more request per address and cart, remembered for 10 minutes. It is skipped while the Cash on delivery payment method is off.
+
+### Parcel machines
+
+With **Parcel Machines** switched on, a service that delivers to parcel machines shows a **Choose a parcel machine** row under it at checkout. The customer must choose a machine before the order can be placed.
+
+**Which services.** A service shows the map when ZipasGo has a list of parcel machines under its name, for example **Omniva Locker**, **LP Express Locker**, **Venipak Locker** and **Inpost Locker**. The **Inpost** service (S17) uses the **Inpost Locker** list.
+
+**The parcel machine list.** It is downloaded from ZipasGo once a day, in the background, and kept in the site's database (about 35,000 machines; 31,000 of them are InPost machines in Poland). The settings page shows what was downloaded and when. **Update parcel machines now** downloads it again.
+
+**The map.**
+
+- It opens at the customer's postcode and city and lists the parcel machines within 50 km, nearest first. At most the 1,000 nearest are shown.
+- Nearby machines are grouped on the map until you zoom in.
+- The customer can search by city, address or machine name, or use their device's location.
+- The chosen machine is shown under the service and saved on the order. It appears on the order page, in the ZipasGo box, on the customer's order page and in order emails.
+
+**Shipments.** ZipasGo has not yet confirmed how a shipment names the parcel machine. Until it does, an order with a parcel machine is not sent to ZipasGo. **Create shipment**, automatic or by hand, stops with a note naming the machine, so no parcel goes to the customer's door by mistake. Create these shipments in your ZipasGo account.
+
+**Outside services.** The map is drawn from tiles at `terminalmappingjs.com`, loaded only when the customer opens the map. The map library (Leaflet 1.9.4 with Leaflet.markercluster 1.5.3) is included in the plugin, under `assets/vendor/` with its licences. To place the address on the map, the site sends the country, postcode and city, never the street or name, to the ArcGIS geocoder (`geocode.arcgis.com`). The answer is kept only in the customer's session.
 
 ### Creating shipments
 
@@ -253,6 +274,12 @@ The order note and the ZipasGo box show ZipasGo's reason. Common causes are a mi
 - Choose another service at checkout: cash on delivery is shown only with services that can collect it for that address and amount.
 - The order total may be above what the service can collect.
 
+**No parcel machine choice at checkout**
+
+- Check that **Parcel Machines** is on, and that the settings page lists downloaded parcel machines. The first download runs in the background within a few minutes of saving.
+- Only services with a parcel machine list show the map; see [Parcel machines](#parcel-machines).
+- Parcel machines are listed only in the delivery country.
+
 **A label does not download**
 
 The label is fetched from ZipasGo again when its file is missing. If that also fails, wait a few minutes and try again; the order note says what went wrong.
@@ -285,6 +312,10 @@ Filters and actions, all prefixed `zipasgo_wc_`:
 | `zipasgo_wc_tracking_batch_size`, `zipasgo_wc_tracking_max_age_days` | Limits of the scheduled tracking job |
 | `zipasgo_wc_booked_lookup_pages` | How many pages of the ZipasGo shipments list are searched for older shipments' prices (default 10) |
 | `zipasgo_wc_shipments_capability` | Capability for the Shipments page and label downloads (default `edit_shop_orders`) |
+| `zipasgo_wc_terminal_service` | Name of the parcel machine list a service delivers to (default: the service's own name; S17 uses `Inpost Locker`) |
+| `zipasgo_wc_terminal_payload` | Fields that name the chosen parcel machine in a shipment request. Return them, for example `array('service_location_code' => (string) $terminal['id'])`, to send parcel machine orders to ZipasGo |
+| `zipasgo_wc_terminal_geocoder` | URL of the geocoder that places the customer's address on the map (an empty string turns geocoding off) |
+| `zipasgo_wc_terminal_max_results` | Most parcel machines sent to the map (default 1000) |
 | `zipasgo_wc_service_provider_class` | Class that talks to the ZipasGo API |
 | `zipasgo_wc_auto_update` | Whether new releases are installed automatically (default: the Automatic Updates setting) |
 | `zipasgo_wc_update_repository` | GitHub repository checked for updates (`owner/name`; an empty string turns update checks off) |

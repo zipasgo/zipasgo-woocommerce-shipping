@@ -2,6 +2,12 @@
 
 Each release's notes are taken from its section below. Add the new version's section here before tagging a release.
 
+## 1.0.5
+
+- Parcel machines: with the new **Parcel Machines** setting, customers choose a parcel machine on a map at checkout, in classic and block checkout. The map lists machines within 50 km of the customer's postcode, nearest first, groups nearby machines, and offers search and the device's location. ZipasGo's parcel machine lists (InPost, Omniva, LP Express, Venipak) are downloaded once a day.
+- The chosen parcel machine is saved on the order and shown in the ZipasGo box, on the customer's order page and in order emails. Shipments of these orders are not created in ZipasGo until ZipasGo confirms how a shipment names the machine; the order note says so.
+- Debug logging no longer decodes large API responses (labels, parcel machine lists); it logs their size.
+
 ## 1.0.4
 
 - Cash on delivery: the WooCommerce Cash on delivery payment method is offered with the ZipasGo services that can collect the order total at the customer's address, as ZipasGo reports them. Shipments of these orders are created with the order total as the amount to collect.
